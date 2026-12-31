@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>역굴러가유~ | 고민되면 주사위 굴려~</title>
+  <meta name="description" content="친구들과 지하철 노선을 정하고 주사위를 굴려, 도착한 역에서 할 만한 것을 추천받는 서비스">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="header">
+    <a class="logo" href="/">역굴러가유~</a>
+    <nav class="menu" aria-label="메뉴">
+      <button type="button" data-soon="저장한 결과 보기는 아직 만드는 중이야.">저장한 결과</button>
+      <button type="button" class="login" data-soon="로그인은 아직 만드는 중이야.">로그인</button>
+    </nav>
+  </header>
+
+  <main>
+    <section class="setup" aria-label="조건 고르기">
+      <div>
+        <h1>고민되면 주사위 굴려~</h1>
+        <p class="intro">노선과 출발역만 정해. 나온 숫자만큼 이동한 역에서 친구들이랑 갈 만한 곳을 찾아 줄게.</p>
+      </div>
+
+      <div class="field" style="flex: none">
+        <span class="label" id="line-label">노선</span>
+        <div class="lines" id="lines" role="group" aria-labelledby="line-label"></div>
+      </div>
+
+      <div class="row">
+        <div class="field">
+          <label class="label" for="start">출발역</label>
+          <select id="start"></select>
+        </div>
+        <div class="field">
+          <span class="label" id="direction-label">방향</span>
+          <div class="chips" id="directions" role="group" aria-labelledby="direction-label"></div>
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="field wide">
+          <span class="label" id="kind-label">뭐 하러 갈래?</span>
+          <div class="chips" id="kinds" role="group" aria-labelledby="kind-label"></div>
+        </div>
+        <div class="field">
+          <span class="label" id="tone-label">추천 말투</span>
+          <div class="chips" id="tones" role="group" aria-labelledby="tone-label"></div>
+        </div>
+      </div>
+
+      <div id="before-roll">
+        <button type="button" class="primary" id="roll">주사위 굴리기</button>
+        <p class="rule">나온 역으로 무조건 가는 거야. 다시 굴리기는 없어.</p>
+      </div>
+
+      <div class="arrived" id="after-roll" hidden>
+        <div class="arrived-info">
+          <svg class="dice" id="dice" width="56" height="56" viewBox="0 0 56 56" aria-hidden="true">
+            <rect x="2" y="2" width="52" height="52" rx="11" fill="#fff" stroke="#111" stroke-width="3" />
+            <g id="pips" fill="#ff3d3d"></g>
+          </svg>
+          <p id="arrived-text" tabindex="-1"></p>
+        </div>
+        <button type="button" class="see" data-soon="추천 장소는 아직 만드는 중이야. 조금만 기다려 줘!">추천 보기</button>
+      </div>
+    </section>
+
+    <section class="route" id="route" aria-labelledby="route-title">
+      <h2 id="route-title"></h2>
+      <ol class="stops" id="stops"></ol>
+    </section>
+  </main>
+
+  <footer class="footer">장소 정보: 한국관광공사, 소상공인시장진흥공단. 추천 이유는 AI가 써.</footer>
+  <!-- 주사위가 굴러가는 장면. 여섯 면은 script.js가 만든다. -->
+  <div class="roll-scene" id="roll-scene" hidden>
+    <div class="cube-path" id="cube-path">
+      <div class="cube-tilt"><div class="cube" id="cube"></div></div>
+    </div>
+    <p class="roll-number" id="roll-number" aria-hidden="true"></p>
+    <p class="sr-only" role="status" id="roll-status"></p>
+  </div>
+
+  <p class="toast" id="toast" role="status" hidden></p>
+
+  <script src="/script.js"></script>
+</body>
+</html>
