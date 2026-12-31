@@ -11,8 +11,9 @@ from google import genai
 from google.genai import types
 
 MODEL = "gemini-3.5-flash-lite"  # 다른 Gemini 모델로 바꾸려면 이 이름만 고친다.
-TONES = ("신난 친구", "게임 진행자")
-PROMPT = (Path(__file__).parent / "prompts" / "reason.txt").read_text(encoding="utf-8")
+PROMPT_DIR = Path(__file__).parent / "prompts"
+PROMPT = (PROMPT_DIR / "reason.txt").read_text(encoding="utf-8")
+TONES = json.loads((PROMPT_DIR / "tones.json").read_text(encoding="utf-8"))  # 말투 이름 → 설명
 
 # AI가 지켜야 하는 답의 모양: [{"number": 1, "reason": "..."}, ...]
 ANSWER_SCHEMA = {
@@ -39,7 +40,7 @@ def make_prompt(station, kind, tone, places):
     values = {
         "{station}": station if station.endswith("역") else f"{station}역",
         "{kind}": kind,
-        "{tone}": tone,
+        "{tone}": f"{tone} - {TONES[tone]}",
         "{places}": json.dumps(listed, ensure_ascii=False, indent=1),
     }
     prompt = PROMPT
@@ -54,7 +55,7 @@ def ask_gemini(prompt):
     if not key:
         raise ReasonError("환경변수 GEMINI_API_KEY가 비어 있음")
     client = genai.Client(api_key=key, http_options=types.HttpOptions(
-        timeout=20_000,  # 20초 안에 답이 없으면 포기한다.
+        timeout=15_000,  # 15초 안에 답이 없으면 포기한다.
         retry_options=types.HttpRetryOptions(attempts=2),
     ))
     response = client.models.generate_content(
