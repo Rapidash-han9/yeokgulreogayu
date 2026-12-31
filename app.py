@@ -5,6 +5,7 @@
 """
 
 import logging
+import os
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -56,7 +57,21 @@ def places(line: str, station: str, kind: str, response: Response, far: bool = F
     found = look_up(line, station, kind, far)
     response.headers["Cache-Control"] = CACHE_CONTROL
     far_famous = find_famous(line, station, kind)[1] is not None
-    return {"station": station, "kind": kind, "places": found, "far_famous": far_famous}
+    lat, lon = STATIONS[line][station]
+    return {"station": station, "center": {"lat": lat, "lon": lon}, "kind": kind, "places": found, "far_famous": far_famous}
+
+
+@app.get("/api/map-key")
+def map_key():
+    """카카오맵 지도를 그릴 때 쓰는 JavaScript 키.
+
+    지도는 화면에서 그려서 브라우저가 이 키를 알아야 한다. 카카오에 등록한 우리 주소에서만 작동한다.
+    """
+    key = os.environ.get("KAKAO_MAP_KEY", "").strip()
+    if not key:
+        logger.warning("KAKAO_MAP_KEY가 없음")
+        raise HTTPException(status_code=503, detail="지도를 준비하지 못했어.")
+    return {"key": key}
 
 
 @app.get("/api/reasons")

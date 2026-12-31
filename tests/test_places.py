@@ -92,6 +92,18 @@ class PlacesTest(unittest.TestCase):
         self.assertEqual([place["id"] for place in found], ["tour-1", "tour-9"])
         self.assertTrue(found[0]["top"])
 
+    def test_answer_has_station_location_for_the_map(self):
+        self.ask(tour(sight(1, 1)), tour(), kind="볼거리")
+        lat, lon = places.STATIONS["2"]["잠실"]
+        self.assertEqual(self.answer["center"], {"lat": lat, "lon": lon})
+
+    def test_missing_map_key_is_an_error(self):
+        with patch.dict("os.environ", {"KAKAO_MAP_KEY": "map-key"}):
+            self.assertEqual(app.map_key(), {"key": "map-key"})
+        with patch.dict("os.environ", {"KAKAO_MAP_KEY": ""}), self.assertRaises(HTTPException) as caught:
+            app.map_key()
+        self.assertEqual(caught.exception.status_code, 503)
+
     def test_famous_data_is_complete(self):
         for line, stations in places.FAMOUS["stations"].items():
             for station, kinds in stations.items():

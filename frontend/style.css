@@ -418,7 +418,25 @@ h2 { font-size: 20px; font-weight: 700; letter-spacing: -.02em; }
 .retry.is-plain:hover { background: #f3f3f3; }
 .far-choices { display: flex; flex-wrap: wrap; gap: 10px; }
 
-.photo { flex: 1 1 320px; min-width: 0; margin: 0; }
+.result-side { display: grid; flex: 1 1 320px; gap: 24px; min-width: 0; }
+.map { height: clamp(300px, 30vw, 380px); border-radius: 10px; overflow: hidden; background: #f3f3f3; }
+.map-error { color: #444444; font-size: 15px; }
+
+/* 지도 위의 표시. 번호는 장소 목록의 번호와 같다. */
+.map-number,
+.map-station {
+  border: 2px solid var(--white);
+  background: var(--black);
+  box-shadow: 0 1px 4px rgb(0 0 0 / .35);
+  color: var(--white);
+  font-weight: 800;
+}
+
+.map-number { width: 36px; height: 36px; padding: 0; border-radius: 50%; font-size: 16px; }
+.map-number.is-top { background: var(--yellow); color: var(--black); border-color: var(--black); }
+.map-station { padding: 0 10px; border-radius: 6px; font-size: 14px; line-height: 28px; white-space: nowrap; }
+
+.photo { min-width: 0; margin: 0; }
 .photo img { display: block; width: 100%; border-radius: 10px; }
 .photo figcaption { margin-top: 8px; color: var(--gray-text); font-size: 14px; }
 

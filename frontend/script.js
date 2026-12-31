@@ -420,6 +420,7 @@ function drawPlaces(places) {
   $("reason-error").hidden = true;
   $("place-list").replaceChildren(...places.map(makePlace));
   $("copy").hidden = places.length === 0;
+  $("result-side").hidden = places.length === 0;
   const pictured = places.find((place) => place.image);
   $("photo").hidden = !pictured;
   if (pictured) {
@@ -493,7 +494,80 @@ async function showPlaces() {
   } else {
     showNotice();
     drawPlaces(found.places);
+    showMap(found);
     showReasons();
+  }
+}
+
+// ---------- 지도 ----------
+
+let mapReady; // 카카오맵을 불러오는 중이거나 다 불러왔으면 그 약속(Promise)
+let map;
+let mapMarks = [];
+
+// 지도를 처음 쓸 때 한 번만 카카오맵을 불러온다. 실패하면 다음에 다시 시도한다.
+function loadMap() {
+  mapReady ??= (async () => {
+    const response = await fetch("/api/map-key");
+    if (!response.ok) throw new Error(`지도 키 실패: ${response.status}`);
+    const { key } = await response.json();
+    await new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${encodeURIComponent(key)}&autoload=false`;
+      script.onload = resolve;
+      script.onerror = () => reject(new Error("카카오맵을 불러오지 못함"));
+      document.head.append(script);
+    });
+    await new Promise((resolve) => { kakao.maps.load(resolve); });
+  })().catch((error) => {
+    mapReady = undefined;
+    throw error;
+  });
+  return mapReady;
+}
+
+function makeMapNumber(place, i) {
+  const button = makeElement("button", place.top ? "map-number is-top" : "map-number", i + 1);
+  button.type = "button";
+  button.title = place.name;
+  button.setAttribute("aria-label", `${i + 1}번 ${place.name}, 목록에서 보기`);
+  button.addEventListener("click", () => {
+    $("place-list").children[i].scrollIntoView({ block: "center", behavior: "smooth" });
+  });
+  return button;
+}
+
+// 도착역과 추천 장소를 지도에 표시한다. 지도가 안 되어도 장소 목록은 그대로 둔다.
+async function showMap({ places, center }) {
+  const { kind } = state;
+  try {
+    await loadMap();
+    if (kind !== state.kind || $("result-side").hidden) return; // 기다리는 동안 다른 종류를 골랐다.
+    $("map").hidden = false;
+    $("map-error").hidden = true;
+
+    const spot = ({ lat, lon }) => new kakao.maps.LatLng(lat, lon);
+    map ??= new kakao.maps.Map($("map"), { center: spot(center), level: 5 });
+    map.relayout(); // 숨겨 두었다가 다시 보이면 크기를 새로 재야 한다.
+
+    for (const mark of mapMarks) mark.setMap(null);
+    const station = makeElement("div", "map-station", withStation(arrivedStation()));
+    mapMarks = [
+      new kakao.maps.CustomOverlay({ map, position: spot(center), content: station, yAnchor: 1.3, zIndex: 1 }),
+      // 앞 번호가 뒤 번호에 가려지지 않게 위에 둔다.
+      ...places.map((place, i) => new kakao.maps.CustomOverlay({
+        map, position: spot(place), content: makeMapNumber(place, i), zIndex: 10 - i, clickable: true,
+      })),
+    ];
+
+    const bounds = new kakao.maps.LatLngBounds();
+    for (const point of [center, ...places]) bounds.extend(spot(point));
+    map.setBounds(bounds, 36, 36, 36, 36);
+    if (map.getLevel() < 3) map.setLevel(3); // 너무 가까우면 어디인지 알기 어렵다.
+  } catch (error) {
+    console.warn(error);
+    $("map").hidden = true;
+    $("map-error").hidden = false;
   }
 }
 

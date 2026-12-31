@@ -110,10 +110,14 @@
         </div>
         <ol class="place-list" id="place-list"></ol>
       </section>
-      <figure class="photo" id="photo" hidden>
-        <img id="photo-image" alt="">
-        <figcaption id="photo-name"></figcaption>
-      </figure>
+      <div class="result-side" id="result-side" hidden>
+        <div class="map" id="map" role="group" aria-label="추천 장소 지도"></div>
+        <p class="map-error" id="map-error" role="status" hidden>지도를 불러오지 못했어. 길찾기 버튼은 그대로 쓸 수 있어.</p>
+        <figure class="photo" id="photo" hidden>
+          <img id="photo-image" alt="">
+          <figcaption id="photo-name"></figcaption>
+        </figure>
+      </div>
     </div>
   </main>
 
