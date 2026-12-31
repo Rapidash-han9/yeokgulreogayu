@@ -80,7 +80,8 @@ button { cursor: pointer; }
 
 /* ---------- 화면을 둘로 나누기 ---------- */
 
-main { display: flex; flex: 1; flex-wrap: wrap; }
+main { flex: 1; }
+.board { display: flex; flex-wrap: wrap; }
 
 .setup,
 .route {
@@ -177,7 +178,8 @@ select {
 }
 
 .primary:hover,
-.see:hover { background: #333333; }
+.see:hover,
+.retry:hover { background: #333333; }
 
 .rule { margin-top: 10px; color: var(--gray-text); font-size: 14px; }
 
@@ -310,6 +312,59 @@ h2 { font-size: 20px; font-weight: 700; letter-spacing: -.02em; }
   white-space: nowrap;
 }
 
+/* ---------- 추천 결과 ---------- */
+
+.result-top {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: clamp(28px, 3.4vw, 44px) var(--side);
+  background: var(--yellow);
+}
+
+.result-path { font-weight: 500; }
+.result-title { font-size: clamp(34px, 5vw, 60px); line-height: 1.15; }
+.result-title:focus { outline: none; }
+
+.result-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 32px 56px;
+  padding: 28px var(--side) 56px;
+}
+
+.places { flex: 1.35 1 520px; min-width: 0; max-width: 860px; }
+.places-top { padding-bottom: 14px; border-bottom: 2px solid var(--black); }
+#result-kinds { gap: 6px; }
+#result-kinds button { flex: 0 1 auto; padding: 0 15px; }
+
+.place-list { padding: 0; list-style: none; }
+.place-list li { display: flex; gap: 18px; padding: 22px 0; border-bottom: 1px solid #e0e0e0; }
+.place-number { flex: none; width: 28px; font-size: 22px; font-weight: 800; line-height: 30px; }
+.place-info { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.place-info h2 { font-size: 21px; line-height: 30px; }
+.place-info p { margin-top: 4px; font-size: 15px; }
+.place-info .place-address { color: var(--gray-text); font-size: 14px; }
+
+.notice { padding: 56px 0 20px; }
+.notice p { color: #444444; }
+.notice .notice-title { margin-bottom: 4px; color: var(--black); font-size: 21px; font-weight: 700; letter-spacing: -.02em; }
+
+.retry {
+  height: 48px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--black);
+  color: var(--white);
+  font-weight: 700;
+}
+
+.photo { flex: 1 1 320px; min-width: 0; margin: 0; }
+.photo img { display: block; width: 100%; border-radius: 10px; }
+.photo figcaption { margin-top: 8px; color: var(--gray-text); font-size: 14px; }
+
 /* ---------- 굴러가는 주사위 ---------- */
 
 .roll-scene {
@@ -361,6 +416,8 @@ h2 { font-size: 20px; font-weight: 700; letter-spacing: -.02em; }
   color: var(--gray-text);
   font-size: 13px;
 }
+
+.footer a { color: inherit; }
 
 .toast {
   position: fixed;

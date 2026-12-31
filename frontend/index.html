@@ -19,7 +19,7 @@
     </nav>
   </header>
 
-  <main>
+  <main class="board" id="board">
     <section class="setup" aria-label="조건 고르기">
       <div>
         <h1>고민되면 주사위 굴려~</h1>
@@ -66,7 +66,7 @@
           </svg>
           <p id="arrived-text" tabindex="-1"></p>
         </div>
-        <button type="button" class="see" data-soon="추천 장소는 아직 만드는 중이야. 조금만 기다려 줘!">추천 보기</button>
+        <button type="button" class="see" id="see">추천 보기</button>
       </div>
     </section>
 
@@ -76,7 +76,38 @@
     </section>
   </main>
 
-  <footer class="footer">장소 정보: 한국관광공사, 소상공인시장진흥공단. 추천 이유는 AI가 써.</footer>
+  <main id="result" hidden>
+    <section class="result-top">
+      <svg class="dice" width="88" height="88" viewBox="0 0 56 56" aria-hidden="true">
+        <rect x="2" y="2" width="52" height="52" rx="11" fill="#fff" stroke="#111" stroke-width="2.5" />
+        <g id="result-pips" fill="#ff3d3d"></g>
+      </svg>
+      <div>
+        <p class="result-path" id="result-path"></p>
+        <h1 class="result-title" id="result-title" tabindex="-1"></h1>
+      </div>
+    </section>
+
+    <div class="result-body">
+      <section class="places" aria-label="추천 장소">
+        <div class="places-top">
+          <div class="chips" id="result-kinds" role="group" aria-label="장소 종류"></div>
+        </div>
+        <div class="notice" id="notice" role="status" hidden>
+          <p class="notice-title" id="notice-title"></p>
+          <p id="notice-text"></p>
+        </div>
+        <button type="button" class="retry" id="retry" hidden>다시 불러오기</button>
+        <ol class="place-list" id="place-list"></ol>
+      </section>
+      <figure class="photo" id="photo" hidden>
+        <img id="photo-image" alt="">
+        <figcaption id="photo-name"></figcaption>
+      </figure>
+    </div>
+  </main>
+
+  <footer class="footer">장소 정보와 사진: 한국관광공사, 소상공인시장진흥공단. 역 위치: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> 기여자.</footer>
   <!-- 주사위가 굴러가는 장면. 여섯 면은 script.js가 만든다. -->
   <div class="roll-scene" id="roll-scene" hidden>
     <div class="cube-path" id="cube-path">

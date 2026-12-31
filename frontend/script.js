@@ -98,8 +98,18 @@ function setUp() {
   $("start").addEventListener("change", (event) => chooseStart(event.target.value));
 
   makeChoices("kinds", KINDS.map((name) => [name, name]), "kind");
+  makeChoices("result-kinds", KINDS.map((name) => [name, name]), "kind");
   makeChoices("tones", TONES.map((name) => [name, name]), "tone");
   $("roll").addEventListener("click", roll);
+  $("see").addEventListener("click", openResult);
+  $("retry").addEventListener("click", showPlaces);
+  $("result-kinds").addEventListener("click", (event) => {
+    if (event.target.closest("button")) showPlaces();
+  });
+  $("photo-image").addEventListener("error", () => { $("photo").hidden = true; });
+  // 결과를 보다가 뒤로 가기를 누르면 노선도로 돌아간다.
+  history.replaceState(null, "");
+  window.addEventListener("popstate", (event) => showView(event.state?.view === "result"));
   $("stops").addEventListener("click", (event) => {
     const button = event.target.closest("button[data-next]");
     if (button) onForkChosen(button.dataset.next);
@@ -182,6 +192,7 @@ function render() {
   markChoices("lines", state.line);
   markChoices("directions", state.direction);
   markChoices("kinds", state.kind);
+  markChoices("result-kinds", state.kind);
   markChoices("tones", state.tone);
 
   // 무르기 없음: 굴린 뒤에는 노선, 출발역, 방향을 바꿀 수 없다.
@@ -317,7 +328,7 @@ async function roll() {
 
   state.phase = "arrived";
   $("pips").replaceChildren(...makePips(state.rolled, 4.6));
-  $("arrived-text").textContent = `${state.rolled}칸 이동, ${withStation(state.path[state.rolled])} 도착!`;
+  $("arrived-text").textContent = `${state.rolled}칸 이동, ${withStation(arrivedStation())} 도착!`;
   render();
 
   // 결과가 화면 밖에 있으면 노선도에서 도착역을 잠깐 본 뒤 돌아간다.
@@ -325,6 +336,94 @@ async function roll() {
   if (hidden && !reduceMotion) await wait(1200);
   $("arrived-text").focus({ preventScroll: true }); // 화면을 읽어 주는 프로그램이 결과를 읽게 한다.
   $("after-roll").scrollIntoView({ behavior, block: "nearest" });
+}
+
+// ---------- 추천 결과 ----------
+
+const arrivedStation = () => state.path[state.rolled];
+const foundPlaces = new Map(); // 장소 종류 → 받아 온 장소. 종류를 다시 고르면 서버를 또 부르지 않는다.
+
+function showView(isResult) {
+  $("board").hidden = isResult;
+  $("result").hidden = !isResult;
+  window.scrollTo(0, 0);
+}
+
+function openResult() {
+  $("result-path").textContent = `${state.line}호선 ${withStation(state.start)}에서 ${state.direction} 방면으로 ${state.rolled}칸`;
+  $("result-title").textContent = `${withStation(arrivedStation())} 도착!`;
+  $("result-pips").replaceChildren(...makePips(state.rolled, 4.6));
+  history.pushState({ view: "result" }, "");
+  showView(true);
+  $("result-title").focus({ preventScroll: true });
+  showPlaces();
+}
+
+// 장소 목록 대신 안내 글을 보여 준다. title이 없으면 안내를 숨긴다.
+function showNotice(title = "", text = "", canRetry = false) {
+  $("notice").hidden = !title;
+  $("notice-title").textContent = title;
+  $("notice-text").textContent = text;
+  $("retry").hidden = !canRetry;
+}
+
+const distanceText = (meters) => (meters >= 995 ? "약 1km" : `약 ${Math.max(10, Math.round(meters / 10) * 10)}m`);
+
+function makePlace(place, i) {
+  const item = document.createElement("li");
+  const info = makeElement("div", "place-info", "");
+  info.append(
+    makeElement("h2", "", place.name),
+    makeElement("p", "", `${place.category} · 역에서 ${distanceText(place.distance)}`),
+    makeElement("p", "place-address", place.address),
+  );
+  item.append(makeElement("span", "place-number", i + 1), info);
+  return item;
+}
+
+function drawPlaces(places) {
+  $("place-list").replaceChildren(...places.map(makePlace));
+  const pictured = places.find((place) => place.image);
+  $("photo").hidden = !pictured;
+  if (pictured) {
+    $("photo-image").src = pictured.image;
+    $("photo-image").alt = `${pictured.name} 사진`;
+    $("photo-name").textContent = pictured.name;
+  } else {
+    $("photo-image").removeAttribute("src");
+  }
+}
+
+async function fetchPlaces(kind) {
+  if (!foundPlaces.has(kind)) {
+    const query = new URLSearchParams({ line: state.line, station: arrivedStation(), kind });
+    const response = await fetch(`/api/places?${query}`);
+    if (!response.ok) throw new Error(`장소 정보 실패: ${response.status}`);
+    foundPlaces.set(kind, (await response.json()).places);
+  }
+  return foundPlaces.get(kind);
+}
+
+async function showPlaces() {
+  const { kind } = state;
+  const near = `${withStation(arrivedStation())} 근처`;
+  drawPlaces([]);
+  if (!foundPlaces.has(kind)) showNotice(`${near} ${kind} 찾는 중이야…`, "조금만 기다려 줘!");
+
+  let places;
+  try {
+    places = await fetchPlaces(kind);
+  } catch {
+    if (kind === state.kind) showNotice("장소 정보를 불러오지 못했어.", "잠시 뒤 다시 시도해 줘. 도착한 역은 그대로야.", true);
+    return;
+  }
+  if (kind !== state.kind) return; // 기다리는 동안 다른 종류를 골랐다.
+  if (places.length === 0) {
+    showNotice(`${near} 1km 안에는 맞는 ${kind} 정보가 없어.`, "다른 종류를 골라 봐. 도착한 역은 그대로야.");
+  } else {
+    showNotice();
+    drawPlaces(places);
+  }
 }
 
 // ---------- 잠깐 보이는 안내 ----------
