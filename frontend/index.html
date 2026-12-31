@@ -92,12 +92,17 @@
       <section class="places" aria-label="추천 장소">
         <div class="places-top">
           <div class="chips" id="result-kinds" role="group" aria-label="장소 종류"></div>
+          <label class="tone-label">말투 <select id="result-tone"></select></label>
         </div>
         <div class="notice" id="notice" role="status" hidden>
           <p class="notice-title" id="notice-title"></p>
           <p id="notice-text"></p>
         </div>
         <button type="button" class="retry" id="retry" hidden>다시 불러오기</button>
+        <div class="reason-error" id="reason-error" role="status" hidden>
+          <p>추천 이유를 불러오지 못했어. 장소는 그대로 볼 수 있어.</p>
+          <button type="button" id="reason-retry">추천 이유 다시 받기</button>
+        </div>
         <ol class="place-list" id="place-list"></ol>
       </section>
       <figure class="photo" id="photo" hidden>
@@ -107,7 +112,7 @@
     </div>
   </main>
 
-  <footer class="footer">장소 정보와 사진: 한국관광공사, 소상공인시장진흥공단. 역 위치: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> 기여자.</footer>
+  <footer class="footer">장소 정보와 사진: 한국관광공사, 소상공인시장진흥공단. 역 위치: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> 기여자. 추천 이유는 AI가 써서 사실과 다를 수 있어.</footer>
   <!-- 주사위가 굴러가는 장면. 여섯 면은 script.js가 만든다. -->
   <div class="roll-scene" id="roll-scene" hidden>
     <div class="cube-path" id="cube-path">

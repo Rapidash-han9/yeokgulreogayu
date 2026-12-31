@@ -335,7 +335,7 @@ h2 { font-size: 20px; font-weight: 700; letter-spacing: -.02em; }
 }
 
 .places { flex: 1.35 1 520px; min-width: 0; max-width: 860px; }
-.places-top { padding-bottom: 14px; border-bottom: 2px solid var(--black); }
+.places-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; padding-bottom: 14px; border-bottom: 2px solid var(--black); }
 #result-kinds { gap: 6px; }
 #result-kinds button { flex: 0 1 auto; padding: 0 15px; }
 
@@ -346,6 +346,15 @@ h2 { font-size: 20px; font-weight: 700; letter-spacing: -.02em; }
 .place-info h2 { font-size: 21px; line-height: 30px; }
 .place-info p { margin-top: 4px; font-size: 15px; }
 .place-info .place-address { color: var(--gray-text); font-size: 14px; }
+
+.place-info .place-reason { font-size: 17px; line-height: 1.6; }
+.place-info .is-waiting { color: var(--gray-text); }
+
+.tone-label { display: flex; align-items: center; gap: 10px; color: #444444; font-size: 15px; white-space: nowrap; }
+.tone-label select { width: auto; height: 48px; color: var(--black); }
+
+.reason-error { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 14px 0; border-bottom: 1px solid #e0e0e0; }
+.reason-error button { min-height: 44px; padding: 0 16px; border: 1px solid var(--black); border-radius: 8px; background: var(--white); font-size: 15px; font-weight: 700; }
 
 .notice { padding: 56px 0 20px; }
 .notice p { color: #444444; }

@@ -11,6 +11,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Response
 
 from places import KINDS, STATIONS, PlaceDataError, find_places
+from reasons import TONES, ReasonError, write_reasons
 
 BASE_DIR = Path(__file__).parent
 FRONTEND_DIR = BASE_DIR / "frontend"
@@ -19,6 +20,9 @@ FRONTEND_DIR = BASE_DIR / "frontend"
 load_dotenv(BASE_DIR / ".env")
 
 logger = logging.getLogger(__name__)
+
+# 같은 조건은 Vercel이 하루 동안 기억해 두고 답한다. 공공데이터와 AI를 덜 부르게 된다.
+CACHE_CONTROL = "public, max-age=300, s-maxage=86400"
 
 app = FastAPI(title="역굴러가유~")
 
@@ -29,23 +33,40 @@ def ping():
     return {"status": "ok"}
 
 
-@app.get("/api/places")
-def places(line: str, station: str, kind: str, response: Response):
-    """도착역 근처의 장소를 최대 5곳 돌려준다. 장소가 없으면 빈 목록이다."""
+def look_up(line, station, kind):
+    """조건이 맞는지 보고 장소를 찾는다. 잘못되면 화면에 알려 줄 오류로 바꾼다."""
     if station not in STATIONS.get(line, {}):
         raise HTTPException(status_code=404, detail="그 노선에 없는 역이야.")
     if kind not in KINDS:
         raise HTTPException(status_code=400, detail="고를 수 없는 장소 종류야.")
-
     try:
-        found = find_places(line, station, kind)
+        return find_places(line, station, kind)
     except PlaceDataError as error:
         logger.warning("장소 데이터 실패 (%s %s): %s", station, kind, error)
         raise HTTPException(status_code=502, detail="장소 정보를 불러오지 못했어. 잠시 뒤 다시 시도해 줘.")
 
-    # 같은 역과 종류는 Vercel이 하루 동안 기억해 두고 답한다. 공공데이터를 덜 부르게 된다.
-    response.headers["Cache-Control"] = "public, max-age=300, s-maxage=86400"
+
+@app.get("/api/places")
+def places(line: str, station: str, kind: str, response: Response):
+    """도착역 근처의 장소를 최대 5곳 돌려준다. 장소가 없으면 빈 목록이다."""
+    found = look_up(line, station, kind)
+    response.headers["Cache-Control"] = CACHE_CONTROL
     return {"station": station, "kind": kind, "places": found}
+
+
+@app.get("/api/reasons")
+def reasons(line: str, station: str, kind: str, tone: str, response: Response):
+    """/api/places와 같은 장소마다 AI가 쓴 추천 이유를 장소 id별로 돌려준다."""
+    if tone not in TONES:
+        raise HTTPException(status_code=400, detail="고를 수 없는 말투야.")
+    found = look_up(line, station, kind)
+    try:
+        written = write_reasons(station, kind, tone, found) if found else {}
+    except ReasonError as error:
+        logger.warning("추천 이유 실패 (%s %s %s): %s", station, kind, tone, error)
+        raise HTTPException(status_code=502, detail="추천 이유를 불러오지 못했어. 잠시 뒤 다시 시도해 줘.")
+    response.headers["Cache-Control"] = CACHE_CONTROL
+    return {"station": station, "kind": kind, "tone": tone, "reasons": written}
 
 
 # fallback=None: 없는 주소는 첫 화면으로 돌려보내지 않고 404로 답한다.

@@ -54,6 +54,7 @@ class PlacesTest(unittest.TestCase):
     def ask(self, *replies, kind="맛집", key=KEY):
         """가짜 응답을 차례로 돌려주면서 /api/places 함수를 부른다."""
         self.response = Response()
+        places.find_places.cache_clear()
         with (patch.dict(os.environ, {"DATA_GO_KR_KEY": key}), patch("places.time.sleep"),
               patch("places.httpx.get", side_effect=replies) as self.get):
             return app.places("2", "잠실", kind, self.response)["places"]

@@ -10,6 +10,7 @@ import math
 import os
 import re
 import time
+from functools import lru_cache
 from pathlib import Path
 
 import httpx
@@ -170,6 +171,7 @@ def add_nearest(chosen, places, center):
             names.add(name)
 
 
+@lru_cache(maxsize=500)  # 장소 목록과 추천 이유를 따로 물어봐도 공공데이터는 한 번만 부른다.
 def find_places(line, station, kind):
     """역 근처의 장소를 최대 5곳 찾는다."""
     center = STATIONS[line][station]

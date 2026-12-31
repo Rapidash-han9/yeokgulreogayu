@@ -99,6 +99,13 @@ function setUp() {
 
   makeChoices("kinds", KINDS.map((name) => [name, name]), "kind");
   makeChoices("result-kinds", KINDS.map((name) => [name, name]), "kind");
+  $("result-tone").replaceChildren(...TONES.map((name) => new Option(name, name)));
+  $("result-tone").addEventListener("change", (event) => {
+    state.tone = event.target.value;
+    render();
+    showReasons();
+  });
+  $("reason-retry").addEventListener("click", showReasons);
   makeChoices("tones", TONES.map((name) => [name, name]), "tone");
   $("roll").addEventListener("click", roll);
   $("see").addEventListener("click", openResult);
@@ -194,6 +201,7 @@ function render() {
   markChoices("kinds", state.kind);
   markChoices("result-kinds", state.kind);
   markChoices("tones", state.tone);
+  $("result-tone").value = state.tone;
 
   // 무르기 없음: 굴린 뒤에는 노선, 출발역, 방향을 바꿀 수 없다.
   $("start").disabled = locked;
@@ -341,7 +349,9 @@ async function roll() {
 // ---------- 추천 결과 ----------
 
 const arrivedStation = () => state.path[state.rolled];
-const foundPlaces = new Map(); // 장소 종류 → 받아 온 장소. 종류를 다시 고르면 서버를 또 부르지 않는다.
+// 받아 온 것은 기억해 두고, 같은 것을 다시 고르면 서버를 또 부르지 않는다.
+const foundPlaces = new Map(); // 장소 종류 → 장소 목록
+const foundReasons = new Map(); // 장소 종류와 말투 → 장소 id별 추천 이유
 
 function showView(isResult) {
   $("board").hidden = isResult;
@@ -376,12 +386,15 @@ function makePlace(place, i) {
     makeElement("h2", "", place.name),
     makeElement("p", "", `${place.category} · 역에서 ${distanceText(place.distance)}`),
     makeElement("p", "place-address", place.address),
+    makeElement("p", "place-reason", ""),
   );
+  item.dataset.id = place.id;
   item.append(makeElement("span", "place-number", i + 1), info);
   return item;
 }
 
 function drawPlaces(places) {
+  $("reason-error").hidden = true;
   $("place-list").replaceChildren(...places.map(makePlace));
   const pictured = places.find((place) => place.image);
   $("photo").hidden = !pictured;
@@ -394,14 +407,41 @@ function drawPlaces(places) {
   }
 }
 
-async function fetchPlaces(kind) {
-  if (!foundPlaces.has(kind)) {
-    const query = new URLSearchParams({ line: state.line, station: arrivedStation(), kind });
-    const response = await fetch(`/api/places?${query}`);
-    if (!response.ok) throw new Error(`장소 정보 실패: ${response.status}`);
-    foundPlaces.set(kind, (await response.json()).places);
+async function askServer(path, choices) {
+  const query = new URLSearchParams({ line: state.line, station: arrivedStation(), ...choices });
+  const response = await fetch(`${path}?${query}`);
+  if (!response.ok) throw new Error(`${path} 실패: ${response.status}`);
+  return response.json();
+}
+
+function writeReasons(makeText, isWaiting = false) {
+  for (const item of $("place-list").children) {
+    const text = item.querySelector(".place-reason");
+    text.textContent = makeText(item.dataset.id);
+    text.classList.toggle("is-waiting", isWaiting);
   }
-  return foundPlaces.get(kind);
+}
+
+// 보이는 장소마다 추천 이유를 채운다. 실패해도 장소 목록은 그대로 둔다.
+async function showReasons() {
+  const { kind, tone } = state;
+  const key = `${kind} ${tone}`;
+  const isCurrent = () => kind === state.kind && tone === state.tone;
+  $("reason-error").hidden = true;
+  if ($("place-list").children.length === 0) return;
+
+  if (!foundReasons.has(key)) {
+    writeReasons(() => "추천 이유 쓰는 중…", true);
+    try {
+      foundReasons.set(key, (await askServer("/api/reasons", { kind, tone })).reasons);
+    } catch {
+      if (!isCurrent()) return; // 기다리는 동안 다른 종류나 말투를 골랐다.
+      writeReasons(() => "");
+      $("reason-error").hidden = false;
+      return;
+    }
+  }
+  if (isCurrent()) writeReasons((id) => foundReasons.get(key)[id] ?? "이 장소는 추천 이유를 못 받았어.");
 }
 
 async function showPlaces() {
@@ -412,7 +452,8 @@ async function showPlaces() {
 
   let places;
   try {
-    places = await fetchPlaces(kind);
+    if (!foundPlaces.has(kind)) foundPlaces.set(kind, (await askServer("/api/places", { kind })).places);
+    places = foundPlaces.get(kind);
   } catch {
     if (kind === state.kind) showNotice("장소 정보를 불러오지 못했어.", "잠시 뒤 다시 시도해 줘. 도착한 역은 그대로야.", true);
     return;
@@ -423,6 +464,7 @@ async function showPlaces() {
   } else {
     showNotice();
     drawPlaces(places);
+    showReasons();
   }
 }
 
