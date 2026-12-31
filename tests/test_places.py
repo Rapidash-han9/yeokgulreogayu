@@ -37,7 +37,7 @@ def shops(*items):
 
 # step이 클수록 역에서 멀다.
 def sight(number, step, code="VE010200", title=None):
-    return {"contentid": str(number), "title": title or f"관광지{number}", "addr1": "서울", "mapx": str(LON),
+    return {"contentid": str(number), "contenttypeid": "39" if code.startswith("FD") else "12", "title": title or f"관광지{number}", "addr1": "서울", "mapx": str(LON),
             "mapy": str(LAT + step / 5000), "firstimage": "http://example.com/a.jpg", "lclsSystm3": code}
 
 
@@ -51,13 +51,18 @@ def error(code, message="ERROR"):
 
 
 class PlacesTest(unittest.TestCase):
-    def ask(self, *replies, kind="맛집", key=KEY):
-        """가짜 응답을 차례로 돌려주면서 /api/places 함수를 부른다."""
+    def ask(self, *replies, kind="맛집", key=KEY, famous=(), far=False):
+        """가짜 응답을 차례로 돌려주면서 /api/places 함수를 부른다. famous는 [(번호, step)]이다."""
+        data = {
+            "places": {str(n): places.tour_place(sight(n, step, title=f"유명한 곳{n}")) for n, step in famous},
+            "stations": {"2": {"잠실": {kind: [str(n) for n, _ in famous]}}},
+        }
         self.response = Response()
         places.find_places.cache_clear()
         with (patch.dict(os.environ, {"DATA_GO_KR_KEY": key}), patch("places.time.sleep"),
-              patch("places.httpx.get", side_effect=replies) as self.get):
-            return app.places("2", "잠실", kind, self.response)["places"]
+              patch("places.FAMOUS", data), patch("places.httpx.get", side_effect=replies) as self.get):
+            self.answer = app.places("2", "잠실", kind, self.response, far)
+            return self.answer["places"]
 
     def assert_fails(self, *replies, **options):
         with self.assertRaises(HTTPException) as caught, self.assertLogs("app", "WARNING") as logs:
@@ -71,6 +76,30 @@ class PlacesTest(unittest.TestCase):
         self.assertEqual([place["name"] for place in found], ["관광지1", "가게0", "가게1", "가게2", "가게3"])
         self.assertTrue(found[0]["image"].startswith("https://"))
         self.assertIn("s-maxage", self.response.headers["Cache-Control"])
+
+    def test_famous_places_come_first(self):
+        found = self.ask(tour(sight(9, 1), sight(1, 2)), tour(), kind="볼거리", famous=[(1, 3), (2, 2)])
+        self.assertEqual([place["id"] for place in found], ["tour-1", "tour-2", "tour-9"])
+        self.assertEqual([place.get("top", False) for place in found], [True, False, False])
+        self.assertFalse(self.answer["far_famous"])
+
+    def test_far_famous_place_is_added_only_when_wanted(self):
+        far_away = [(1, 60)]  # 역에서 1.3km쯤
+        found = self.ask(tour(sight(9, 1)), tour(), kind="볼거리", famous=far_away)
+        self.assertEqual([place["id"] for place in found], ["tour-9"])
+        self.assertTrue(self.answer["far_famous"])
+        found = self.ask(tour(sight(9, 1)), tour(), kind="볼거리", famous=far_away, far=True)
+        self.assertEqual([place["id"] for place in found], ["tour-1", "tour-9"])
+        self.assertTrue(found[0]["top"])
+
+    def test_famous_data_is_complete(self):
+        for line, stations in places.FAMOUS["stations"].items():
+            for station, kinds in stations.items():
+                for kind, numbers in kinds.items():
+                    self.assertIn(kind, places.KINDS)
+                    near, far = places.find_famous(line, station, kind)
+                    self.assertTrue(len(near) == len(numbers) <= 5 or (far and len(numbers) == 1))
+                    self.assertLessEqual((near or [far])[0]["distance"], places.MAX_FAMOUS_DISTANCE)
 
     def test_wrong_categories_companies_and_same_names_are_left_out(self):
         found = self.ask(

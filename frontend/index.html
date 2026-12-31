@@ -82,10 +82,11 @@
         <rect x="2" y="2" width="52" height="52" rx="11" fill="#fff" stroke="#111" stroke-width="2.5" />
         <g id="result-pips" fill="#ff3d3d"></g>
       </svg>
-      <div>
+      <div class="result-words">
         <p class="result-path" id="result-path"></p>
         <h1 class="result-title" id="result-title" tabindex="-1"></h1>
       </div>
+      <button type="button" class="copy" id="copy" hidden>결과 복사</button>
     </section>
 
     <div class="result-body">
@@ -99,6 +100,10 @@
           <p id="notice-text"></p>
         </div>
         <button type="button" class="retry" id="retry" hidden>다시 불러오기</button>
+        <div class="far-choices" id="far-choices" hidden>
+          <button type="button" class="retry" data-far="yes">좋아, 갈래!</button>
+          <button type="button" class="retry is-plain" data-far="no">아니, 가까운 데로!</button>
+        </div>
         <div class="reason-error" id="reason-error" role="status" hidden>
           <p>추천 이유를 불러오지 못했어. 장소는 그대로 볼 수 있어.</p>
           <button type="button" id="reason-retry">추천 이유 다시 받기</button>

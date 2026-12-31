@@ -10,7 +10,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Response
 
-from places import KINDS, STATIONS, PlaceDataError, find_places
+from places import KINDS, STATIONS, PlaceDataError, find_famous, find_places
 from reasons import TONES, ReasonError, write_reasons
 
 BASE_DIR = Path(__file__).parent
@@ -33,33 +33,38 @@ def ping():
     return {"status": "ok"}
 
 
-def look_up(line, station, kind):
+def look_up(line, station, kind, far):
     """조건이 맞는지 보고 장소를 찾는다. 잘못되면 화면에 알려 줄 오류로 바꾼다."""
     if station not in STATIONS.get(line, {}):
         raise HTTPException(status_code=404, detail="그 노선에 없는 역이야.")
     if kind not in KINDS:
         raise HTTPException(status_code=400, detail="고를 수 없는 장소 종류야.")
     try:
-        return find_places(line, station, kind)
+        return find_places(line, station, kind, far)
     except PlaceDataError as error:
         logger.warning("장소 데이터 실패 (%s %s): %s", station, kind, error)
         raise HTTPException(status_code=502, detail="장소 정보를 불러오지 못했어. 잠시 뒤 다시 시도해 줘.")
 
 
 @app.get("/api/places")
-def places(line: str, station: str, kind: str, response: Response):
-    """도착역 근처의 장소를 최대 5곳 돌려준다. 장소가 없으면 빈 목록이다."""
-    found = look_up(line, station, kind)
+def places(line: str, station: str, kind: str, response: Response, far: bool = False):
+    """도착역 근처의 장소를 최대 5곳 돌려준다. 장소가 없으면 빈 목록이다.
+
+    far_famous가 참이면 1km 안에는 유명한 곳이 없고 2km 안에는 있다는 뜻이다.
+    사용자가 가겠다고 하면 far=true로 다시 부른다.
+    """
+    found = look_up(line, station, kind, far)
     response.headers["Cache-Control"] = CACHE_CONTROL
-    return {"station": station, "kind": kind, "places": found}
+    far_famous = find_famous(line, station, kind)[1] is not None
+    return {"station": station, "kind": kind, "places": found, "far_famous": far_famous}
 
 
 @app.get("/api/reasons")
-def reasons(line: str, station: str, kind: str, tone: str, response: Response):
+def reasons(line: str, station: str, kind: str, tone: str, response: Response, far: bool = False):
     """/api/places와 같은 장소마다 AI가 쓴 추천 이유를 장소 id별로 돌려준다."""
     if tone not in TONES:
         raise HTTPException(status_code=400, detail="고를 수 없는 말투야.")
-    found = look_up(line, station, kind)
+    found = look_up(line, station, kind, far)
     try:
         written = write_reasons(station, kind, tone, found) if found else {}
     except ReasonError as error:

@@ -110,6 +110,13 @@ function setUp() {
   $("roll").addEventListener("click", roll);
   $("see").addEventListener("click", openResult);
   $("retry").addEventListener("click", showPlaces);
+  $("copy").addEventListener("click", copyResult);
+  $("far-choices").addEventListener("click", (event) => {
+    const button = event.target.closest("button");
+    if (!button) return;
+    farChoices.set(state.kind, button.dataset.far === "yes");
+    showPlaces();
+  });
   $("result-kinds").addEventListener("click", (event) => {
     if (event.target.closest("button")) showPlaces();
   });
@@ -350,8 +357,12 @@ async function roll() {
 
 const arrivedStation = () => state.path[state.rolled];
 // 받아 온 것은 기억해 두고, 같은 것을 다시 고르면 서버를 또 부르지 않는다.
-const foundPlaces = new Map(); // 장소 종류 → 장소 목록
-const foundReasons = new Map(); // 장소 종류와 말투 → 장소 id별 추천 이유
+const foundPlaces = new Map(); // 장소 종류와 2km 선택 → 장소 목록과 far_famous
+const foundReasons = new Map(); // 장소 종류와 2km 선택, 말투 → 장소 id별 추천 이유
+const farChoices = new Map(); // 장소 종류 → 2km 안의 유명한 곳까지 갈지 고른 답
+
+// 서버에 보낼 장소 조건. 사용자가 가겠다고 했을 때만 far를 넣는다.
+const placeChoices = (kind) => (farChoices.get(kind) ? { kind, far: true } : { kind });
 
 function showView(isResult) {
   $("board").hidden = isResult;
@@ -370,14 +381,18 @@ function openResult() {
 }
 
 // 장소 목록 대신 안내 글을 보여 준다. title이 없으면 안내를 숨긴다.
-function showNotice(title = "", text = "", canRetry = false) {
+// buttons는 함께 보여 줄 버튼의 id("retry" 또는 "far-choices")다.
+function showNotice(title = "", text = "", buttons = "") {
   $("notice").hidden = !title;
   $("notice-title").textContent = title;
   $("notice-text").textContent = text;
-  $("retry").hidden = !canRetry;
+  $("retry").hidden = buttons !== "retry";
+  $("far-choices").hidden = buttons !== "far-choices";
 }
 
-const distanceText = (meters) => (meters >= 995 ? "약 1km" : `약 ${Math.max(10, Math.round(meters / 10) * 10)}m`);
+const distanceText = (meters) => (meters >= 995
+  ? `약 ${Number((meters / 1000).toFixed(1))}km`
+  : `약 ${Math.max(10, Math.round(meters / 10) * 10)}m`);
 
 function makePlace(place, i) {
   const item = document.createElement("li");
@@ -388,14 +403,23 @@ function makePlace(place, i) {
     makeElement("p", "place-address", place.address),
     makeElement("p", "place-reason", ""),
   );
+  if (place.top) info.querySelector("h2").append(" ", makeElement("span", "top-badge", "이 역 대표"));
+
+  const directions = makeElement("a", "directions-link", "길찾기");
+  directions.href = `https://map.kakao.com/link/to/${encodeURIComponent(place.name)},${place.lat},${place.lon}`;
+  directions.target = "_blank";
+  directions.rel = "noopener";
+  directions.setAttribute("aria-label", `${place.name} 길찾기 (카카오맵 새 창)`);
+
   item.dataset.id = place.id;
-  item.append(makeElement("span", "place-number", i + 1), info);
+  item.append(makeElement("span", "place-number", i + 1), info, directions);
   return item;
 }
 
 function drawPlaces(places) {
   $("reason-error").hidden = true;
   $("place-list").replaceChildren(...places.map(makePlace));
+  $("copy").hidden = places.length === 0;
   const pictured = places.find((place) => place.image);
   $("photo").hidden = !pictured;
   if (pictured) {
@@ -425,7 +449,8 @@ function writeReasons(makeText, isWaiting = false) {
 // 보이는 장소마다 추천 이유를 채운다. 실패해도 장소 목록은 그대로 둔다.
 async function showReasons() {
   const { kind, tone } = state;
-  const key = `${kind} ${tone}`;
+  const choices = placeChoices(kind);
+  const key = JSON.stringify([choices, tone]);
   const isCurrent = () => kind === state.kind && tone === state.tone;
   $("reason-error").hidden = true;
   if ($("place-list").children.length === 0) return;
@@ -433,7 +458,7 @@ async function showReasons() {
   if (!foundReasons.has(key)) {
     writeReasons(() => "추천 이유 쓰는 중…", true);
     try {
-      foundReasons.set(key, (await askServer("/api/reasons", { kind, tone })).reasons);
+      foundReasons.set(key, (await askServer("/api/reasons", { ...choices, tone })).reasons);
     } catch {
       if (!isCurrent()) return; // 기다리는 동안 다른 종류나 말투를 골랐다.
       writeReasons(() => "");
@@ -447,24 +472,55 @@ async function showReasons() {
 async function showPlaces() {
   const { kind } = state;
   const near = `${withStation(arrivedStation())} 근처`;
+  const choices = placeChoices(kind);
+  const key = JSON.stringify(choices);
   drawPlaces([]);
-  if (!foundPlaces.has(kind)) showNotice(`${near} ${kind} 찾는 중이야…`, "조금만 기다려 줘!");
+  if (!foundPlaces.has(key)) showNotice(`${near} ${kind} 찾는 중이야…`, "조금만 기다려 줘!");
 
-  let places;
+  let found;
   try {
-    if (!foundPlaces.has(kind)) foundPlaces.set(kind, (await askServer("/api/places", { kind })).places);
-    places = foundPlaces.get(kind);
+    if (!foundPlaces.has(key)) foundPlaces.set(key, await askServer("/api/places", choices));
+    found = foundPlaces.get(key);
   } catch {
-    if (kind === state.kind) showNotice("장소 정보를 불러오지 못했어.", "잠시 뒤 다시 시도해 줘. 도착한 역은 그대로야.", true);
+    if (kind === state.kind) showNotice("장소 정보를 불러오지 못했어.", "잠시 뒤 다시 시도해 줘. 도착한 역은 그대로야.", "retry");
     return;
   }
   if (kind !== state.kind) return; // 기다리는 동안 다른 종류를 골랐다.
-  if (places.length === 0) {
+  if (found.far_famous && !farChoices.has(kind)) {
+    showNotice("앗, 1km 안에는 유명한 데가 없네!", "대신 2km 안에 제일 유명한 곳이 있어. 추천해 줄까?", "far-choices");
+  } else if (found.places.length === 0) {
     showNotice(`${near} 1km 안에는 맞는 ${kind} 정보가 없어.`, "다른 종류를 골라 봐. 도착한 역은 그대로야.");
   } else {
     showNotice();
-    drawPlaces(places);
+    drawPlaces(found.places);
     showReasons();
+  }
+}
+
+// ---------- 결과 복사 ----------
+
+function resultText() {
+  const { places } = foundPlaces.get(JSON.stringify(placeChoices(state.kind)));
+  const reasons = foundReasons.get(JSON.stringify([placeChoices(state.kind), state.tone])) ?? {};
+  const lines = places.map((place, i) => [
+    `${i + 1}. ${place.name} (${place.category}, 역에서 ${distanceText(place.distance)})`,
+    reasons[place.id],
+    place.address,
+  ].filter(Boolean).join("\n"));
+  return [
+    `🎲 ${$("result-path").textContent}, ${$("result-title").textContent}`,
+    `${state.kind} 추천`,
+    ...lines,
+    `역굴러가유~ ${location.origin}`,
+  ].join("\n\n");
+}
+
+async function copyResult() {
+  try {
+    await navigator.clipboard.writeText(resultText());
+    showToast("복사했어! 단톡방에 붙여넣어 봐.");
+  } catch {
+    showToast("복사하지 못했어. 브라우저에서 복사를 허용했는지 확인해 줘.");
   }
 }
 
