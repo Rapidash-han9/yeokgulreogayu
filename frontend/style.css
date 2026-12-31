@@ -150,6 +150,10 @@ select {
   white-space: nowrap;
 }
 
+/* 역 이름이 길거나 방향이 셋이면 줄을 바꾼다. */
+#directions { flex-wrap: wrap; }
+#directions button { flex: 1 1 auto; padding: 0 14px; }
+
 .chips button:hover { border-color: var(--black); }
 
 .chips button[aria-pressed="true"] {
@@ -211,7 +215,6 @@ select {
   display: flex;
   flex: 1 1 480px;
   flex-direction: column;
-  justify-content: center;
   gap: 24px;
   background: var(--yellow);
 }
@@ -265,6 +268,37 @@ h2 { font-size: 20px; font-weight: 700; letter-spacing: -.02em; }
 
 /* 도착역으로 가면서 지나는 역 */
 .is-passing .stop-number { background: var(--black); color: var(--white); }
+
+.end-note { font-size: 15px; font-weight: 500; }
+
+/* 갈림길: 길을 고르는 칸 */
+.stops .is-fork { scroll-margin: 20px; height: auto; min-height: 78px; padding: 15px 0; align-items: flex-start; }
+.stops .is-fork::before { bottom: auto; height: 39px; }
+.fork-body { display: flex; flex: 1; flex-direction: column; gap: 12px; min-width: 0; min-height: 48px; justify-content: center; }
+.fork-text { font-size: 18px; font-weight: 700; line-height: 1.4; }
+.fork-text:focus { outline: none; }
+.fork-choices { display: flex; flex-wrap: wrap; gap: 10px; }
+
+.fork-choices button {
+  display: flex;
+  flex: 1 1 130px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  max-width: 220px;
+  min-height: 60px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--black);
+  color: var(--white);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.fork-choices button:hover { background: #333333; }
+.fork-choices small { font-size: 13px; font-weight: 500; }
 
 .here-badge {
   padding: 5px 12px;

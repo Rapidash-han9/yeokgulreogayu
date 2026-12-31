@@ -1,26 +1,8 @@
-// ---------- 노선 정보 ----------
+import {
+  LINES, MAX_ROLL, directionsFrom, forkName, isTerminal, lookAhead, nextStations, stationGroups,
+} from "./lines.js";
 
-// 노선 번호: [바탕색, 글자색]
-const LINE_COLORS = {
-  1: ["#0052a4", "#ffffff"],
-  2: ["#00a84d", "#ffffff"],
-  3: ["#ef7c1c", "#111111"],
-  4: ["#00a5de", "#111111"],
-  5: ["#996cac", "#ffffff"],
-  6: ["#cd7c2f", "#111111"],
-  7: ["#747f00", "#ffffff"],
-  8: ["#e6186c", "#ffffff"],
-  9: ["#bdb092", "#111111"],
-};
-
-// 지금은 2호선의 동그란 구간만 넣었다. 다른 노선과 갈림길은 다음 단계에서 추가한다.
-const LINE_2 = [
-  "시청", "을지로입구", "을지로3가", "을지로4가", "동대문역사문화공원", "신당", "상왕십리", "왕십리",
-  "한양대", "뚝섬", "성수", "건대입구", "구의", "강변", "잠실나루", "잠실", "잠실새내", "종합운동장",
-  "삼성", "선릉", "역삼", "강남", "교대", "서초", "방배", "사당", "낙성대", "서울대입구", "봉천", "신림",
-  "신대방", "구로디지털단지", "대림", "신도림", "문래", "영등포구청", "당산", "합정", "홍대입구", "신촌",
-  "이대", "아현", "충정로",
-];
+// ---------- 고를 수 있는 것과 지금 상태 ----------
 
 const KINDS = ["맛집", "카페", "놀거리", "볼거리"];
 const TONES = ["신난 친구", "게임 진행자"];
@@ -35,24 +17,16 @@ const PIPS = {
   6: [[17, 15], [39, 15], [17, 28], [39, 28], [17, 41], [39, 41]],
 };
 
-// 사용자가 고른 값. direction은 1이면 목록의 다음 역, -1이면 이전 역 쪽이다.
-// phase는 "ready"(굴리기 전), "rolling"(굴러가는 중), "arrived"(도착) 순서로 바뀐다.
+// 사용자가 고른 값과 게임 진행 상태.
+// phase는 "ready"(굴리기 전), "rolling"(이동 중), "choosing"(갈림길에서 고르는 중), "arrived"(도착)이다.
+// path는 출발역부터 지나온 역과 앞으로 갈 역이다. 갈림길을 만나면 거기서 끊기고, 고르면 이어진다.
 // rolled는 나온 숫자, position은 지금까지 이동한 칸 수다.
 const state = {
-  line: 2, start: "강남", direction: -1, kind: "볼거리", tone: "신난 친구",
-  phase: "ready", rolled: 0, position: 0,
+  line: 2, start: "강남", direction: "역삼", kind: "볼거리", tone: "신난 친구",
+  phase: "ready", rolled: 0, position: 0, path: [],
 };
 
 const $ = (id) => document.getElementById(id);
-
-// ---------- 이동 계산 ----------
-
-// 출발역에서 한 칸씩 이동하며 지나는 역 이름을 돌려준다. 2호선은 끝이 없어 계속 돈다.
-function stationsAhead(direction, count) {
-  const from = LINE_2.indexOf(state.start);
-  const total = LINE_2.length;
-  return Array.from({ length: count }, (_, i) => LINE_2[(from + direction * (i + 1) + total) % total]);
-}
 
 const withStation = (name) => (name.endsWith("역") ? name : `${name}역`);
 
@@ -86,67 +60,126 @@ function markChoices(id, value) {
   }
 }
 
+// 출발역이 바뀌면 고를 수 있는 방향도 다시 만든다.
+function chooseStart(station) {
+  state.start = station;
+  const options = directionsFrom(state.line, station);
+  makeChoices("directions", options.map((name) => [`${name} 방면`, name]), "direction");
+  [state.direction] = options;
+  render();
+}
+
+function chooseLine(line) {
+  state.line = line;
+  const groups = stationGroups(line);
+  $("start").replaceChildren(...groups.map(({ label, stations }) => {
+    const group = document.createElement("optgroup");
+    group.label = label;
+    group.append(...stations.map((name) => new Option(name, name)));
+    return group;
+  }));
+  // 새 노선에도 같은 역이 있으면(환승역) 그대로 두고, 없으면 노선마다 정해 둔 역으로 바꾼다.
+  const hasStart = groups.some(({ stations }) => stations.includes(state.start));
+  const start = hasStart ? state.start : LINES[line].start;
+  $("start").value = start;
+  chooseStart(start);
+}
+
 function setUp() {
-  const lineButtons = Object.entries(LINE_COLORS).map(([number, [background, color]]) => {
-    const button = makeButton(number, Number(number) === state.line, () => {
-      if (Number(number) !== 2) showToast(`${number}호선은 준비 중이야. 지금은 2호선만 굴릴 수 있어.`);
-    });
-    button.setAttribute("aria-label", `${number}호선`);
-    button.style.background = background;
-    button.style.color = color;
+  const lineButtons = Object.entries(LINES).map(([line, { color, textColor }]) => {
+    const button = makeButton(line, false, () => chooseLine(Number(line)));
+    button.dataset.value = line;
+    button.setAttribute("aria-label", `${line}호선`);
+    button.style.background = color;
+    button.style.color = textColor;
     return button;
   });
   $("lines").replaceChildren(...lineButtons);
+  $("start").addEventListener("change", (event) => chooseStart(event.target.value));
 
-  $("start").replaceChildren(...LINE_2.map((name) => new Option(name, name)));
-  $("start").value = state.start;
-  $("start").addEventListener("change", (event) => {
-    state.start = event.target.value;
-    render();
-  });
-
-  makeChoices("directions", [["", -1], ["", 1]], "direction");
   makeChoices("kinds", KINDS.map((name) => [name, name]), "kind");
   makeChoices("tones", TONES.map((name) => [name, name]), "tone");
   $("roll").addEventListener("click", roll);
+  $("stops").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-next]");
+    if (button) onForkChosen(button.dataset.next);
+  });
 
   document.querySelectorAll("[data-soon]").forEach((button) => {
     button.addEventListener("click", () => showToast(button.dataset.soon));
   });
 }
 
-function renderStops() {
-  const names = [state.start, ...stationsAhead(state.direction, 6)];
-  const items = names.map((name, i) => {
-    const item = document.createElement("li");
-    const number = document.createElement("span");
-    const label = document.createElement("span");
-    number.className = "stop-number";
-    number.textContent = i === 0 ? "" : i;
-    label.className = "stop-name";
-    label.textContent = i === 0 ? `${name} 출발` : name;
-    item.append(number, label);
-    if (i === 0) item.className = "is-start";
-    if (i > 0 && i === state.position && state.phase === "rolling") item.className = "is-passing";
-    if (i > 0 && i === state.rolled && state.phase === "arrived") {
-      const badge = document.createElement("span");
-      badge.className = "here-badge";
-      badge.textContent = "도착";
-      item.className = "is-here";
-      item.append(badge);
-    }
-    return item;
-  });
-  $("stops").replaceChildren(...items);
+function makeElement(tag, className, text) {
+  const element = document.createElement(tag);
+  element.className = className;
+  element.textContent = text;
+  return element;
+}
+
+function makeStop(name, i) {
+  const item = document.createElement("li");
+  item.append(
+    makeElement("span", "stop-number", i === 0 ? "" : i),
+    makeElement("span", "stop-name", i === 0 ? `${name} 출발` : name),
+  );
+  if (i === 0) {
+    item.className = "is-start";
+  } else if (i === state.position && state.phase === "arrived") {
+    item.className = "is-here";
+    item.append(makeElement("span", "here-badge", "도착"));
+  } else {
+    if (i === state.position) item.className = "is-passing";
+    if (isTerminal(state.line, name)) item.append(makeElement("span", "end-note", "종점"));
+  }
+  return item;
+}
+
+// 지금 길이 갈림길에서 끊겼으면 갈림길 역과 고를 수 있는 다음 역들을, 아니면 null을 돌려준다.
+function forkAhead() {
+  if (state.path.length > MAX_ROLL) return null;
+  const station = state.path.at(-1);
+  return { station, options: nextStations(state.line, station, state.path.at(-2)) };
+}
+
+function makeForkItem({ station, options }) {
+  const item = makeElement("li", "is-fork", "");
+  const body = makeElement("div", "fork-body", "");
+  const names = options.map((next) => forkName(state.line, station, next));
+  if (state.phase === "choosing") {
+    const text = makeElement("p", "fork-text", `${station}에서 갈림길! ${state.rolled - state.position}칸 남았어. 어디로 갈래?`);
+    text.id = "fork-text";
+    text.tabIndex = -1;
+    const choices = makeElement("div", "fork-choices", "");
+    options.forEach((next, i) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.next = next;
+      button.append(names[i]);
+      if (names[i] !== `${next} 쪽`) button.append(makeElement("small", "", `다음 역 ${next}`));
+      choices.append(button);
+    });
+    body.append(text, choices);
+  } else {
+    body.append(makeElement("p", "fork-text", `갈림길! 여기서 ${names.join(", ")} 중에 골라`));
+  }
+  item.append(makeElement("span", "stop-number", "?"), body);
+  return item;
+}
+
+function routeTitle(fork) {
+  if (state.phase === "arrived") return "여기로 가자!";
+  if (state.phase === "choosing") return "잠깐, 길을 골라 줘!";
+  if (state.phase === "rolling") return "이동하는 중";
+  return fork ? "지금 굴리면 이 길로 가" : "지금 굴리면 이 중 한 역으로 가";
 }
 
 function render() {
   const locked = state.phase !== "ready";
   const arrived = state.phase === "arrived";
+  if (!locked) state.path = lookAhead(state.line, [state.start, state.direction]);
 
-  for (const button of $("directions").children) {
-    button.textContent = `${stationsAhead(Number(button.dataset.value), 1)[0]} 방면`;
-  }
+  markChoices("lines", state.line);
   markChoices("directions", state.direction);
   markChoices("kinds", state.kind);
   markChoices("tones", state.tone);
@@ -156,9 +189,12 @@ function render() {
   for (const button of [...$("lines").children, ...$("directions").children]) button.disabled = locked;
   $("roll").disabled = locked;
 
-  $("route").style.setProperty("--line-color", LINE_COLORS[state.line][0]);
-  $("route-title").textContent = arrived ? "여기로 가자!" : "지금 굴리면 이 중 한 역으로 가";
-  renderStops();
+  const fork = arrived ? null : forkAhead();
+  const items = state.path.map(makeStop);
+  if (fork) items.push(makeForkItem(fork));
+  $("stops").replaceChildren(...items);
+  $("route").style.setProperty("--line-color", LINES[state.line].color);
+  $("route-title").textContent = routeTitle(fork);
 
   $("before-roll").hidden = arrived;
   $("after-roll").hidden = !arrived;
@@ -230,48 +266,65 @@ async function playRoll(number) {
   $("roll-scene").hidden = true;
 }
 
-// 노선도에서 한 칸씩 이동한다. 휴대폰처럼 노선도가 아래에 있으면 그쪽을 먼저 보여 준다.
-async function playMove(number) {
-  const box = $("route").getBoundingClientRect();
-  const outOfView = box.top > window.innerHeight * .5;
-  if (outOfView) {
-    $("route").scrollIntoView({ behavior: "smooth", block: "start" });
-    await wait(500);
-  }
-  for (let i = 1; i <= number; i += 1) {
-    state.position = i;
-    render();
-    await wait(STEP_TIME);
-  }
-  return outOfView;
+// 휴대폰처럼 노선도가 아래에 있으면 그쪽을 먼저 보여 준다.
+async function showRoute() {
+  if ($("route").getBoundingClientRect().top <= window.innerHeight * .5) return;
+  $("route").scrollIntoView({ behavior: "smooth", block: "start" });
+  await wait(500);
+}
+
+// 갈림길 버튼을 누르면 실행할 일. 화면을 다시 그려도 버튼이 계속 눌리도록 따로 둔다.
+let onForkChosen = () => {};
+
+// 갈림길에서 멈추고, 사용자가 고른 다음 역을 돌려준다.
+function askFork(behavior) {
+  state.phase = "choosing";
+  render();
+  $("fork-text").focus({ preventScroll: true }); // 화면을 읽어 주는 프로그램이 질문을 읽게 한다.
+  $("fork-text").closest("li").scrollIntoView({ behavior, block: "nearest" });
+  return new Promise((resolve) => {
+    onForkChosen = (next) => {
+      onForkChosen = () => {}; // 두 번 눌러도 한 번만 고른다.
+      state.phase = "rolling";
+      resolve(next);
+    };
+  });
 }
 
 async function roll() {
   if (state.phase !== "ready") return;
-  const number = 1 + Math.floor(Math.random() * 6);
-  const arrived = stationsAhead(state.direction, 6)[number - 1];
+  // 움직임을 줄이도록 설정한 사람에게는 움직이는 장면 없이 보여 준다.
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  let scrolled = false;
+  const behavior = reduceMotion ? "auto" : "smooth";
 
   state.phase = "rolling";
-  state.rolled = number;
+  state.rolled = 1 + Math.floor(Math.random() * MAX_ROLL);
   render();
-
-  // 움직임을 줄이도록 설정한 사람에게는 결과만 바로 보여 준다.
   if (!reduceMotion) {
-    await playRoll(number);
-    scrolled = await playMove(number);
+    await playRoll(state.rolled);
+    await showRoute();
+  }
+
+  // 한 칸씩 이동한다. 숫자가 남았는데 길이 끊겼으면 갈림길이다.
+  while (state.position < state.rolled) {
+    if (state.position === state.path.length - 1) {
+      state.path = lookAhead(state.line, [...state.path, await askFork(behavior)]);
+    }
+    state.position += 1;
+    render();
+    if (!reduceMotion) await wait(STEP_TIME);
   }
 
   state.phase = "arrived";
-  state.position = number;
-  $("pips").replaceChildren(...makePips(number, 4.6));
-  $("arrived-text").textContent = `${number}칸 이동, ${withStation(arrived)} 도착!`;
+  $("pips").replaceChildren(...makePips(state.rolled, 4.6));
+  $("arrived-text").textContent = `${state.rolled}칸 이동, ${withStation(state.path[state.rolled])} 도착!`;
   render();
 
-  if (scrolled) await wait(1200); // 노선도에서 도착역을 잠깐 본 뒤 버튼이 있는 곳으로 돌아간다.
+  // 결과가 화면 밖에 있으면 노선도에서 도착역을 잠깐 본 뒤 돌아간다.
+  const hidden = $("after-roll").getBoundingClientRect().top < 0;
+  if (hidden && !reduceMotion) await wait(1200);
   $("arrived-text").focus({ preventScroll: true }); // 화면을 읽어 주는 프로그램이 결과를 읽게 한다.
-  $("after-roll").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "nearest" });
+  $("after-roll").scrollIntoView({ behavior, block: "nearest" });
 }
 
 // ---------- 잠깐 보이는 안내 ----------
@@ -287,4 +340,4 @@ function showToast(message) {
 
 setUp();
 setUpCube();
-render();
+chooseLine(state.line);
