@@ -18,6 +18,10 @@ function loadFirebase() {
     const current = auth.getAuth(initializeApp(await response.json()));
     current.languageCode = "ko";
     auth.onAuthStateChanged(current, (user) => onUserChange(user));
+    // 로그인 창에 필요한 구글 파일도 미리 불러온다. 컴퓨터에서는 Firebase가 버튼을 누른 뒤에야 불러오는데,
+    // 누르고 5초쯤 지나면 브라우저가 창을 막는다. Firebase에 공개된 방법이 없어서 안쪽 기능을 쓴다.
+    // 버전이 바뀌어 이 기능이 없어져도 로그인은 전처럼 된다.
+    current._popupRedirectResolver?._initialize?.(current).catch((error) => console.warn(error));
     return { ...auth, current };
   })().catch((error) => {
     ready = undefined;
@@ -35,6 +39,13 @@ export function prepareLogin(onChange) {
 
 const QUIET_CODES = ["auth/popup-closed-by-user", "auth/cancelled-popup-request"];
 
+// 로그인 창이 막혔을 때의 안내. 누른 지 오래되어 막힌 것이면 그사이 준비가 끝나서, 다시 누르면 열린다.
+function blockedMessage() {
+  return navigator.userActivation?.isActive === false
+    ? "준비하느라 조금 늦었어. 이제 됐으니 한 번 더 눌러 줘."
+    : "브라우저가 로그인 창을 막았어. 주소창 오른쪽 끝의 아이콘을 눌러 팝업을 허용하고 다시 눌러 줘.";
+}
+
 // 구글 로그인 창을 연다. 로그인하면 true, 사용자가 창을 닫으면 false다.
 export async function login() {
   if (/KAKAOTALK|Instagram|FBAN|FBAV|Line\//i.test(navigator.userAgent)) {
@@ -48,7 +59,7 @@ export async function login() {
     if (QUIET_CODES.includes(error.code)) return false;
     console.warn(error);
     throw new Error(error.code === "auth/popup-blocked"
-      ? "브라우저가 로그인 창을 막았어. 팝업을 허용하고 다시 눌러 줘."
+      ? blockedMessage()
       : "로그인하지 못했어. 잠시 뒤 다시 시도해 줘.");
   }
 }
@@ -72,7 +83,7 @@ export async function leave() {
   } catch (error) {
     if (QUIET_CODES.includes(error.code)) return false;
     console.warn(error);
-    if (error.code === "auth/popup-blocked") throw new Error("브라우저가 확인 창을 막았어. 팝업을 허용하고 다시 눌러 줘.");
+    if (error.code === "auth/popup-blocked") throw new Error(blockedMessage());
     if (error.code === "auth/user-mismatch") throw new Error("지금 로그인한 계정과 다른 계정이야. 같은 계정을 골라 줘.");
     if (error instanceof FullError) throw error;
     throw new Error(isDataDeleted

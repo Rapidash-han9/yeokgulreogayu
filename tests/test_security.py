@@ -4,6 +4,7 @@ import sys
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 import app
@@ -62,6 +63,14 @@ class SecurityTest(unittest.TestCase):
                     "/api/stations?line=1&": 400, "/api/stations?line=1&x=1": 400, "/api/stations?line=1": 200}
         for address, status in expected.items():
             self.assertEqual(self.client.get(address, follow_redirects=False).status_code, status, address)
+
+    def test_both_ways_of_writing_a_space_are_accepted(self):
+        """브라우저는 띄어쓰기를 +로 보내는데 Vercel이 %20으로 바꿔서 서버에 넘긴다."""
+        words = [quote(word) for word in ("없는역", "볼거리", "신난")] + [quote("친구")]
+        for space in ("+", "%20"):
+            address = "/api/reasons?line=2&station={}&kind={}&tone={}{}{}".format(*words[:3], space, words[3])
+            answer = self.client.get(address)
+            self.assertEqual((answer.status_code, answer.json()["detail"]), (404, "그 노선에 없는 역이야."), space)
 
     def test_broken_login_tokens_are_rejected(self):
         with patch("saved.httpx.request") as store:

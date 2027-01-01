@@ -85,7 +85,8 @@ def only_known_choices(request: Request):
     known = ["line", "station", "kind", "far", "tone"]
     if names != [name for name in known if name in names] or request.query_params.get("far", "true") != "true":
         raise HTTPException(status_code=400, detail="모르는 조건이 있어.")
-    if request.url.query != urlencode(choices):  # 뜻은 같고 적는 방법만 다른 주소
+    # 뜻은 같고 적는 방법만 다른 주소도 받지 않는다. 띄어쓰기는 브라우저가 +로, Vercel이 %20으로 적어서 둘 다 받는다.
+    if request.url.query.replace("%20", "+") != urlencode(choices):
         raise HTTPException(status_code=400, detail="모르는 조건이 있어.")
 
 
@@ -188,12 +189,13 @@ SavedId = Annotated[str, UrlPath(pattern=r"^[\w-]{1,80}$")]
 
 
 @app.get("/api/login-settings")
-def login_settings():
-    """화면에서 구글 로그인 창을 열 때 쓰는 값."""
+def login_settings(response: Response):
+    """화면에서 구글 로그인 창을 열 때 쓰는 값. 누구에게나 같아서 기억해 두고 빨리 답한다."""
     settings = saved.login_settings()
     if not settings:
         logger.warning("FIREBASE_API_KEY나 FIREBASE_PROJECT_ID가 없음")
         raise HTTPException(status_code=503, detail="로그인을 준비하지 못했어.")
+    response.headers["Cache-Control"] = CACHE_CONTROL
     return settings
 
 

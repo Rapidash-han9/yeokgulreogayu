@@ -915,7 +915,8 @@ function showToast(message) {
   $("toast").textContent = message;
   $("toast").hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { $("toast").hidden = true; }, 3500);
+  // 긴 글은 다 읽을 수 있게 더 오래 보여 준다.
+  toastTimer = setTimeout(() => { $("toast").hidden = true; }, Math.max(3500, message.length * 120));
 }
 
 setUp();
