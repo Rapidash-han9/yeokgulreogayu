@@ -139,6 +139,17 @@
         <h2 class="saved-heading">찜한 장소</h2>
         <p class="saved-empty" id="places-empty">아직 찜한 장소가 없어. 추천 목록에서 하트를 눌러 봐.</p>
         <ol class="place-list" id="saved-places"></ol>
+        <section class="leave" aria-label="탈퇴">
+          <button type="button" class="leave-open" id="leave-open" aria-expanded="false" aria-controls="leave-check">탈퇴하기</button>
+          <div id="leave-check" hidden>
+            <p class="leave-title">정말 탈퇴할까? 되돌릴 수 없어.</p>
+            <p>저장한 결과와 찜한 장소, 로그인 정보(이름, 이메일)를 모두 지워. 본인인지 확인하려고 구글 로그인을 한 번 더 해.</p>
+            <div class="leave-buttons">
+              <button type="button" class="retry" id="leave">확인하고 탈퇴</button>
+              <button type="button" class="retry is-plain" id="leave-cancel">그만두기</button>
+            </div>
+          </div>
+        </section>
       </div>
     </div>
   </main>

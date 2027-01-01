@@ -87,12 +87,16 @@ def user_id(token):
     return found
 
 
-def call_store(method, token, path, **options):
-    """Firestore를 부른다. path는 "results"나 "places/장소id"다."""
+def documents_path():
     project = os.environ.get("FIREBASE_PROJECT_ID", "").strip()
     if not project:
         raise SavedError("환경변수 FIREBASE_PROJECT_ID가 비어 있음")
-    url = f"https://firestore.googleapis.com/v1/projects/{project}/databases/(default)/documents/users/{user_id(token)}/{path}"
+    return f"projects/{project}/databases/(default)/documents"
+
+
+def call_store(method, token, path, **options):
+    """Firestore를 부른다. path는 "/users/사용자/results"처럼 documents 뒤에 붙는 주소다."""
+    url = f"https://firestore.googleapis.com/v1/{documents_path()}{path}"
     try:
         response = httpx.request(method, url, headers={"Authorization": f"Bearer {token}"}, timeout=TIMEOUT, **options)
     except httpx.HTTPError as error:
@@ -111,7 +115,7 @@ def read_all(token, group):
     """저장한 것을 최근 순서로 모두 읽는다."""
     found, page = [], ""
     while True:
-        answer = call_store("GET", token, group, params={"pageSize": 300, "orderBy": "saved_at desc", "pageToken": page})
+        answer = call_store("GET", token, f"/users/{user_id(token)}/{group}", params={"pageSize": 300, "orderBy": "saved_at desc", "pageToken": page})
         for document in answer.get("documents", []):
             try:
                 fields = document["fields"]
@@ -126,7 +130,7 @@ def read_all(token, group):
 
 def write(token, group, number, item):
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    call_store("PATCH", token, f"{group}/{number}", json={"fields": {
+    call_store("PATCH", token, f"/users/{user_id(token)}/{group}/{number}", json={"fields": {
         "data": {"stringValue": json.dumps(item.model_dump(), ensure_ascii=False)},
         "saved_at": {"timestampValue": now},
     }})
@@ -142,4 +146,11 @@ def save_place(token, place):
 
 
 def delete(token, group, number):
-    call_store("DELETE", token, f"{group}/{number}")
+    call_store("DELETE", token, f"/users/{user_id(token)}/{group}/{number}")
+
+
+def delete_all(token):
+    mine = f"{documents_path()}/users/{user_id(token)}"
+    names = [f"{mine}/{group}/{item['id']}" for group in (RESULTS, PLACES) for item in read_all(token, group)]
+    for start in range(0, len(names), 500):  # Firestore에 한 번에 500개까지만 부탁한다.
+        call_store("POST", token, ":commit", json={"writes": [{"delete": name} for name in names[start:start + 500]]})

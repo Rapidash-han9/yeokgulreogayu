@@ -1,0 +1,28 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 로그인한 사람이 자기 자료만 보고 지울 수 있다.
+    function isMine(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    // 우리 서버가 저장하는 모양과 크기만 받는다.
+    function isOurShape() {
+      return request.resource.data.keys().hasAll(['data', 'saved_at'])
+        && request.resource.data.keys().hasOnly(['data', 'saved_at'])
+        && request.resource.data.get('data', 0) is string
+        && request.resource.data.get('data', '').size() <= 20000
+        && request.resource.data.saved_at is timestamp;
+    }
+
+    match /users/{uid}/results/{id} {
+      allow read, delete: if isMine(uid);
+      allow create, update: if isMine(uid) && id.size() <= 80 && isOurShape();
+    }
+
+    match /users/{uid}/places/{id} {
+      allow read, delete: if isMine(uid);
+      allow create, update: if isMine(uid) && id.size() <= 80 && isOurShape();
+    }
+  }
+}

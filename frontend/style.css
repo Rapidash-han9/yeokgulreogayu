@@ -474,6 +474,12 @@ h2 { font-size: 20px; font-weight: 700; letter-spacing: -.02em; }
 .saved-results .place-list li { padding: 16px 0; }
 .saved-results .place-list li:last-child { border-bottom: 0; }
 
+.leave { margin-top: 56px; }
+.leave p { margin-top: 4px; color: #444444; }
+.leave .leave-title { color: var(--black); font-size: 18px; font-weight: 700; }
+.leave-open { min-height: 44px; padding: 0; border: 0; background: none; color: var(--gray-text); font-size: 15px; text-decoration: underline; text-underline-offset: 4px; }
+.leave-buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+
 .delete {
   flex: none;
   min-height: 44px;

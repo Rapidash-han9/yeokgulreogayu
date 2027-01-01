@@ -25,6 +25,7 @@ PLACES = [
 class ReasonsTest(unittest.TestCase):
     def ask(self, answer, found=PLACES, tone="신난 친구"):
         self.response = Response()
+        app.find_reasons.cache_clear()
         with (patch("app.find_places", return_value=found),
               patch("reasons.ask_gemini", side_effect=[answer]) as self.gemini):
             return app.reasons("2", "잠실", "볼거리", tone, self.response)["reasons"]

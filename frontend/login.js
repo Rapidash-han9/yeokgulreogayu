@@ -58,6 +58,28 @@ export async function logout() {
   await signOut(current);
 }
 
+// 탈퇴: 구글로 본인인지 한 번 더 확인하고, 저장한 것을 모두 지운 다음 로그인 계정을 지운다.
+// 탈퇴하면 true, 사용자가 확인 창을 닫으면 false다.
+export async function leave() {
+  let isDataDeleted = false;
+  try {
+    const { reauthenticateWithPopup, deleteUser, GoogleAuthProvider, current } = await loadFirebase();
+    await reauthenticateWithPopup(current.currentUser, new GoogleAuthProvider());
+    await askSaved("DELETE");
+    isDataDeleted = true;
+    await deleteUser(current.currentUser);
+    return true;
+  } catch (error) {
+    if (QUIET_CODES.includes(error.code)) return false;
+    console.warn(error);
+    if (error.code === "auth/popup-blocked") throw new Error("브라우저가 확인 창을 막았어. 팝업을 허용하고 다시 눌러 줘.");
+    if (error.code === "auth/user-mismatch") throw new Error("지금 로그인한 계정과 다른 계정이야. 같은 계정을 골라 줘.");
+    throw new Error(isDataDeleted
+      ? "저장한 내용은 지웠는데 로그인 계정을 못 지웠어. 한 번 더 눌러 줘."
+      : "탈퇴하지 못했어. 잠시 뒤 다시 시도해 줘.");
+  }
+}
+
 async function askSaved(method, path = "", item = undefined) {
   const { current } = await loadFirebase();
   if (!current.currentUser) throw new Error("로그인이 끝났어. 다시 로그인해 줘.");

@@ -67,6 +67,21 @@ class SavedTest(unittest.TestCase):
             self.assertEqual(self.ask("POST", f"/api/saved/{path}", json=item).status_code, 422)
             self.call.assert_not_called()
 
+    def test_leaving_deletes_everything_of_mine(self):
+        def page(*numbers):
+            return httpx.Response(200, json={"documents": [{
+                "name": f"a/b/{number}",
+                "fields": {"data": {"stringValue": "{}"}, "saved_at": {"timestampValue": "2027-01-01T00:00:00Z"}},
+            } for number in numbers]})
+        answer = self.ask("DELETE", "/api/saved", page("r1", "r2"), page("tour-1"), httpx.Response(200, json={}))
+        self.assertEqual(answer.status_code, 200)
+        self.assertTrue(self.call.call_args.args[1].endswith("/documents:commit"))
+        mine = "projects/test/databases/(default)/documents/users/user1"
+        self.assertEqual(self.call.call_args.kwargs["json"]["writes"], [
+            {"delete": f"{mine}/results/r1"}, {"delete": f"{mine}/results/r2"}, {"delete": f"{mine}/places/tour-1"}])
+        self.assertEqual(self.ask("DELETE", "/api/saved", page("r1"), page(), httpx.Response(500)).status_code, 502)
+        self.assertEqual(self.ask("DELETE", "/api/saved", page(), page()).status_code, 200)
+
     def test_delete(self):
         self.assertEqual(self.ask("DELETE", "/api/saved/places/tour-1", httpx.Response(200, json={})).status_code, 200)
         self.assertTrue(self.call.call_args.args[1].endswith("/users/user1/places/tour-1"))

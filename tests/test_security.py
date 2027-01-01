@@ -1,0 +1,63 @@
+"""보안 보완 확인: 모르는 조건 막기, 추천 이유 기억하기, 공개하지 않는 페이지, 보안 설정."""
+
+import sys
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).parent.parent))
+import app
+from fastapi.testclient import TestClient
+
+PLACE = {"id": "tour-1", "name": "석촌호수", "address": "송파구", "category": "관광지", "distance": 690}
+CHOICES = [("line", "2"), ("station", "잠실"), ("kind", "볼거리")]
+
+
+class SecurityTest(unittest.TestCase):
+    def setUp(self):
+        app.find_reasons.cache_clear()
+        self.client = TestClient(app.app)
+
+    def test_unknown_choices_do_not_reach_the_data(self):
+        with patch("app.find_places") as find:
+            for extra in ([("x", "1")], [("far", "1")], [("far", "false")], [("line", "3")]):
+                self.assertEqual(self.client.get("/api/places", params=CHOICES + extra).status_code, 400)
+            self.assertEqual(self.client.get("/api/places", params=CHOICES[::-1]).status_code, 400)
+            find.assert_not_called()
+
+    def test_choices_the_page_sends_are_accepted(self):
+        with patch("app.find_places", return_value=[PLACE]), patch("app.write_reasons", return_value={"tour-1": "가자!"}):
+            for extra in ([], [("far", "true")]):
+                self.assertEqual(self.client.get("/api/places", params=CHOICES + extra).status_code, 200)
+                answer = self.client.get("/api/reasons", params=CHOICES + extra + [("tone", "신난 친구")])
+                self.assertEqual(answer.json()["reasons"], {"tour-1": "가자!"})
+
+    def test_same_reasons_ask_ai_once_but_failures_are_tried_again(self):
+        params = CHOICES + [("tone", "신난 친구")]
+        with (patch("app.find_places", return_value=[PLACE]),
+              patch("app.write_reasons", side_effect=[app.ReasonError("실패"), {"tour-1": "가자!"}]) as write):
+            self.assertEqual([self.client.get("/api/reasons", params=params).status_code for _ in range(3)], [502, 200, 200])
+            self.assertEqual(write.call_count, 2)
+
+    def test_errors_do_not_show_the_inside(self):
+        answer = self.client.get("/api/places")
+        self.assertEqual((answer.status_code, answer.json()), (422, {"detail": "보낸 값이 맞지 않아."}))
+        client = TestClient(app.app, raise_server_exceptions=False)
+        with patch("app.find_places", side_effect=RuntimeError("비밀")):
+            answer = client.get("/api/places", params=CHOICES)
+        self.assertEqual((answer.status_code, answer.text), (500, "Internal Server Error"))
+
+    def test_other_sites_cannot_read_answers(self):
+        headers = self.client.get("/api/ping", headers={"Origin": "https://other.example"}).headers
+        self.assertEqual(headers["access-control-allow-origin"], "https://yeokgulreogayu.vercel.app")
+
+    def test_hidden_pages_and_headers(self):
+        for path in ("/docs", "/redoc", "/openapi.json"):
+            self.assertEqual(self.client.get(path).status_code, 404)
+        headers = self.client.get("/").headers
+        self.assertIn("frame-ancestors 'none'", headers["content-security-policy"])
+        self.assertEqual(headers["x-content-type-options"], "nosniff")
+
+
+if __name__ == "__main__":
+    unittest.main()

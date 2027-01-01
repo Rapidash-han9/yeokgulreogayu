@@ -1,7 +1,7 @@
 import {
   LINES, MAX_ROLL, directionsFrom, forkName, isTerminal, lookAhead, nextStations, stationGroups,
 } from "./lines.js";
-import { deleteSaved, login, logout, prepareLogin, readSaved, savePlace, saveResult } from "./login.js";
+import { deleteSaved, leave, login, logout, prepareLogin, readSaved, savePlace, saveResult } from "./login.js";
 
 // ---------- 고를 수 있는 것과 지금 상태 ----------
 
@@ -117,6 +117,12 @@ function setUp() {
   $("open-saved").addEventListener("click", openSaved);
   $("saved-login").addEventListener("click", () => ensureLogin());
   $("saved-retry").addEventListener("click", loadSaved);
+  $("leave-open").addEventListener("click", () => showLeave($("leave-check").hidden));
+  $("leave-cancel").addEventListener("click", () => {
+    showLeave(false);
+    $("leave-open").focus();
+  });
+  $("leave").addEventListener("click", leaveService);
   $("far-choices").addEventListener("click", (event) => {
     const button = event.target.closest("button");
     if (!button) return;
@@ -632,6 +638,7 @@ function onUserChange(user) {
   savedResults = [];
   savedPlaces = new Map();
   savedHere.clear();
+  showLeave(false);
   markResultSaved();
   markHearts();
   if (isLoggedIn) loadSaved();
@@ -660,6 +667,29 @@ async function toggleLogin() {
   } catch {
     showToast("로그아웃하지 못했어. 다시 눌러 줘.");
   }
+}
+
+// 탈퇴하기를 누르면 바로 지우지 않고, 무엇이 지워지는지 먼저 보여 준다.
+function showLeave(isOpen) {
+  $("leave-check").hidden = !isOpen;
+  $("leave-open").setAttribute("aria-expanded", String(isOpen));
+}
+
+function leaveService() {
+  return whileBusy($("leave"), async () => {
+    try {
+      if (await leave()) showToast("탈퇴했어. 저장한 내용도 모두 지웠어.");
+    } catch (error) {
+      showToast(error.message);
+      if (!isLoggedIn) return;
+      // 서버에서는 이미 지워졌을 수 있어서, 화면에 있던 것을 비우고 다시 불러온다.
+      savedResults = [];
+      savedPlaces = new Map();
+      savedHere.clear();
+      markResultSaved();
+      loadSaved();
+    }
+  });
 }
 
 // 버튼을 누른 일이 끝날 때까지 다시 못 누르게 한다.
