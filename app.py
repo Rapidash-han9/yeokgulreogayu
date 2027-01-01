@@ -109,6 +109,15 @@ def places(line: str, station: str, kind: str, response: Response, far: bool = F
     return {"station": station, "center": {"lat": lat, "lon": lon}, "kind": kind, "places": found, "far_famous": far_famous}
 
 
+@app.get("/api/stations")
+def stations(line: str, response: Response):
+    """한 노선의 역 위치. 첫 화면의 전체 노선도를 그릴 때 쓴다."""
+    if line not in STATIONS:
+        raise HTTPException(status_code=404, detail="없는 노선이야.")
+    response.headers["Cache-Control"] = CACHE_CONTROL
+    return {"line": line, "stations": STATIONS[line]}
+
+
 @app.get("/api/map-key")
 def map_key():
     """카카오맵 지도를 그릴 때 쓰는 JavaScript 키.

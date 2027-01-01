@@ -8,6 +8,12 @@
   --side: clamp(20px, 5vw, 64px); /* 화면 양옆 여백 */
 }
 
+/* 노선도와 결과 화면 윗부분의 배경은 고른 노선 색을 연하게 한 색이다. */
+body {
+  --line-color: #00a84d;
+  --panel: color-mix(in srgb, var(--line-color) 13%, var(--white));
+}
+
 * { box-sizing: border-box; }
 
 body {
@@ -94,9 +100,10 @@ main { flex: 1; }
 
 .setup {
   display: flex;
-  flex: 1 1 520px;
+  flex: 1 1 500px;
   flex-direction: column;
   gap: 28px;
+  padding-right: clamp(20px, 3vw, 56px);
 }
 
 h1 {
@@ -214,17 +221,46 @@ select {
 /* ---------- 오른쪽: 갈 수 있는 역 ---------- */
 
 .route {
-  --line-color: #00a84d;
   display: flex;
-  flex: 1 1 480px;
+  flex: 1 1 540px;
   flex-direction: column;
   gap: 24px;
-  background: var(--yellow);
+  padding-right: clamp(20px, 3vw, 56px);
+  padding-left: clamp(20px, 3vw, 56px);
+  background: var(--panel);
 }
 
 h2 { font-size: 20px; font-weight: 700; letter-spacing: -.02em; }
 
-.stops { padding: 0; list-style: none; }
+.route-body { display: flex; flex-wrap: wrap; align-items: center; gap: 28px 16px; }
+.stops { container-type: inline-size; flex: 1 1 232px; min-width: 0; padding: 0; list-style: none; }
+
+/* 전체 노선도. 카드로 나누지 않고 배경 위에 바로 그린다. */
+.line-map { flex: 1.4 1 260px; min-width: 0; max-width: 480px; margin: 0; }
+.line-map figcaption { margin-bottom: 8px; font-size: 15px; font-weight: 700; }
+.line-map svg { display: block; width: 100%; }
+.line-badge { display: inline-grid; place-items: center; width: 24px; height: 24px; margin-right: 3px; border-radius: 50%; background: var(--line-color); }
+.map-track { fill: none; stroke: var(--line-color); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
+.map-station-dot { fill: var(--white); }
+.map-next { fill: var(--yellow); stroke: var(--black); stroke-width: 2; }
+.map-name { fill: #444444; font-size: 14px; font-weight: 500; }
+.map-here { fill: var(--black); font-size: 17px; font-weight: 800; }
+.map-name, .map-here { paint-order: stroke; stroke: var(--panel); stroke-width: 4px; stroke-linejoin: round; }
+.map-marker { transition: transform .3s ease; }
+.map-marker.is-jumping { transition: none; }
+.map-dot { fill: var(--red); stroke: var(--black); stroke-width: 2.4; }
+.map-pulse { fill: var(--red); opacity: .35; animation: map-pulse 1.6s ease-out infinite; }
+
+@keyframes map-pulse {
+  from { transform: scale(.8); opacity: .5; }
+  to { transform: scale(2.1); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-marker { transition: none; }
+  .map-pulse { animation: none; opacity: 0; }
+}
+
 
 .stops li {
   position: relative;
@@ -274,6 +310,14 @@ h2 { font-size: 20px; font-weight: 700; letter-spacing: -.02em; }
 
 .end-note { font-size: 15px; font-weight: 500; }
 
+/* 전체 노선도가 옆에 있어서 자리가 좁을 때 */
+@container (max-width: 300px) {
+  .stop-name { font-size: 24px; }
+  .is-here .stop-name { font-size: 28px; }
+  .stops .is-long .stop-name { font-size: 20px; }
+  .here-badge { display: none; }
+}
+
 /* 갈림길: 길을 고르는 칸 */
 .stops .is-fork { scroll-margin: 20px; height: auto; min-height: 78px; padding: 15px 0; align-items: flex-start; }
 .stops .is-fork::before { bottom: auto; height: 39px; }
@@ -321,7 +365,7 @@ h2 { font-size: 20px; font-weight: 700; letter-spacing: -.02em; }
   align-items: center;
   gap: 16px 24px;
   padding: clamp(28px, 3.4vw, 44px) var(--side);
-  background: var(--yellow);
+  background: var(--panel);
 }
 
 .result-buttons { display: flex; gap: 8px; margin-left: auto; }

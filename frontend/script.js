@@ -1,6 +1,7 @@
 import {
   LINES, MAX_ROLL, directionsFrom, forkName, isTerminal, lookAhead, nextStations, stationGroups,
 } from "./lines.js";
+import { createLineMap } from "./linemap.js";
 import { deleteSaved, leave, login, logout, prepareLogin, readSaved, savePlace, saveResult } from "./login.js";
 
 // ---------- 고를 수 있는 것과 지금 상태 ----------
@@ -84,6 +85,42 @@ function chooseLine(line) {
   const start = hasStart ? state.start : LINES[line].start;
   $("start").value = start;
   chooseStart(start);
+  loadLineMap(line);
+}
+
+// ---------- 전체 노선도 ----------
+
+const stationPlaces = new Map(); // 노선 → 역 이름별 위치
+const showLineMap = createLineMap($("line-map-picture"));
+
+// 노선을 처음 고를 때 역 위치를 받아 온다. 실패하면 노선도만 숨기고, 게임은 그대로 할 수 있다.
+async function loadLineMap(line) {
+  if (stationPlaces.has(line)) return;
+  try {
+    const response = await fetch(`/api/stations?line=${line}`);
+    if (!response.ok) throw new Error(`역 위치 실패: ${response.status}`);
+    stationPlaces.set(line, (await response.json()).stations);
+    drawLineMap();
+  } catch (error) {
+    console.warn(error);
+  }
+}
+
+function drawLineMap() {
+  const places = stationPlaces.get(state.line);
+  $("line-map").hidden = !places;
+  if (!places) return;
+  const station = state.path[state.position];
+  const isArrived = state.phase === "arrived";
+  $("line-map-title").replaceChildren(
+    makeElement("span", "line-badge", state.line),
+    `호선 노선도 · ${isArrived ? "도착" : "지금"} ${withStation(station)}`,
+  );
+  $("line-map-title").firstChild.style.color = LINES[state.line].mapTextColor ?? LINES[state.line].textColor;
+  showLineMap({
+    line: state.line, places, station,
+    next: isArrived ? [] : state.path.slice(state.position + 1),
+  });
 }
 
 function setUp() {
@@ -164,6 +201,7 @@ function makeStop(name, i) {
     if (i === state.position) item.className = "is-passing";
     if (isTerminal(state.line, name)) item.append(makeElement("span", "end-note", "종점"));
   }
+  item.classList.toggle("is-long", name.length >= 8);
   return item;
 }
 
@@ -227,8 +265,9 @@ function render() {
   const items = state.path.map(makeStop);
   if (fork) items.push(makeForkItem(fork));
   $("stops").replaceChildren(...items);
-  $("route").style.setProperty("--line-color", LINES[state.line].color);
+  document.body.style.setProperty("--line-color", LINES[state.line].mapColor ?? LINES[state.line].color);
   $("route-title").textContent = routeTitle(fork);
+  drawLineMap();
 
   $("before-roll").hidden = arrived;
   $("after-roll").hidden = !arrived;

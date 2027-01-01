@@ -134,6 +134,9 @@ export const LINES = {
   9: {
     color: "#bdb092",
     textColor: "#111111",
+    // 원래 색이 연해서 노선도에서는 더 진한 색을 쓴다.
+    mapColor: "#857347",
+    mapTextColor: "#ffffff",
     start: "여의도",
     tracks: [
       [

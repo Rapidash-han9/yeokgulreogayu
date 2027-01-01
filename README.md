@@ -73,7 +73,7 @@ Firestore 보안 규칙은 [`firestore.rules`](firestore.rules)에 있습니다.
 
 ```
 uv run --no-project python -m unittest discover tests
-node --test tests/lines.test.mjs
+node --test tests/lines.test.mjs tests/linemap.test.mjs
 ```
 
 ## 폴더 구조
@@ -85,7 +85,7 @@ node --test tests/lines.test.mjs
 | `reasons.py` | AI에게 추천 이유 받기 |
 | `saved.py` | 결과 저장과 찜 |
 | `prompts/` | AI에게 보내는 프롬프트와 말투 설명 |
-| `frontend/` | 화면. `lines.js`에 노선 자료와 이동 규칙이 있습니다 |
+| `frontend/` | 화면. `lines.js`에 노선 자료와 이동 규칙, `linemap.js`에 전체 노선도가 있습니다 |
 | `data/` | 역 위치와 역마다 유명한 곳 |
 | `tools/` | `data/famous.json`을 다시 만드는 도구 |
 | `tests/` | 테스트 |

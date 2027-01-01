@@ -51,6 +51,11 @@ class SecurityTest(unittest.TestCase):
         headers = self.client.get("/api/ping", headers={"Origin": "https://other.example"}).headers
         self.assertEqual(headers["access-control-allow-origin"], "https://yeokgulreogayu.vercel.app")
 
+    def test_station_places_for_the_line_map(self):
+        answer = self.client.get("/api/stations", params={"line": "8"})
+        self.assertEqual(answer.json()["stations"]["잠실"], app.STATIONS["8"]["잠실"])
+        self.assertEqual(self.client.get("/api/stations", params={"line": "10"}).status_code, 404)
+
     def test_hidden_pages_and_headers(self):
         for path in ("/docs", "/redoc", "/openapi.json"):
             self.assertEqual(self.client.get(path).status_code, 404)

@@ -72,7 +72,13 @@
 
     <section class="route" id="route" aria-labelledby="route-title">
       <h2 id="route-title"></h2>
-      <ol class="stops" id="stops"></ol>
+      <div class="route-body">
+        <ol class="stops" id="stops"></ol>
+        <figure class="line-map" id="line-map" hidden>
+          <figcaption id="line-map-title"></figcaption>
+          <svg id="line-map-picture" role="img" aria-labelledby="line-map-title"></svg>
+        </figure>
+      </div>
     </section>
   </main>
 
