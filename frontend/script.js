@@ -23,9 +23,10 @@ const PIPS = {
 // phase는 "ready"(굴리기 전), "rolling"(이동 중), "choosing"(갈림길에서 고르는 중), "arrived"(도착)이다.
 // path는 출발역부터 지나온 역과 앞으로 갈 역이다. 갈림길을 만나면 거기서 끊기고, 고르면 이어진다.
 // rolled는 나온 숫자, position은 지금까지 이동한 칸 수다.
+// turn은 몇 번째 굴리기인지다. 두 번째부터는 앞에서 도착한 역이 출발역이 된다.
 const state = {
   line: 2, start: "강남", direction: "역삼", kind: "볼거리", tone: "신난 친구",
-  phase: "ready", rolled: 0, position: 0, path: [],
+  phase: "ready", turn: 1, rolled: 0, position: 0, path: [],
 };
 
 const $ = (id) => document.getElementById(id);
@@ -165,6 +166,7 @@ function setUp() {
   $("retry").addEventListener("click", showPlaces);
   $("copy").addEventListener("click", copyResult);
   $("save").addEventListener("click", saveThisResult);
+  $("continue").addEventListener("click", continueGame);
   $("login").addEventListener("click", toggleLogin);
   $("open-saved").addEventListener("click", openSaved);
   $("saved-login").addEventListener("click", () => ensureLogin());
@@ -187,7 +189,12 @@ function setUp() {
   $("photo-image").addEventListener("error", () => { $("photo").hidden = true; });
   // 결과를 보다가 뒤로 가기를 누르면 노선도로 돌아간다.
   history.replaceState(null, "");
-  window.addEventListener("popstate", (event) => showView(event.state?.view ?? "board"));
+  history.scrollRestoration = "manual"; // 화면을 바꿀 때 어디부터 보여 줄지는 showView가 정한다.
+  window.addEventListener("popstate", ({ state: page }) => {
+    // 이어서 진행한 뒤 앞으로 가기를 눌러도 지난 결과로는 돌아가지 않는다.
+    const isOld = page?.view === "result" && page.turn !== state.turn;
+    showView(isOld ? "board" : page?.view ?? "board");
+  });
   $("stops").addEventListener("click", (event) => {
     const button = event.target.closest("button[data-next]");
     if (button) onForkChosen(button.dataset.next);
@@ -271,9 +278,10 @@ function render() {
   markChoices("tones", state.tone);
   $("result-tone").value = state.tone;
 
-  // 무르기 없음: 굴린 뒤에는 노선, 출발역, 방향을 바꿀 수 없다.
-  $("start").disabled = locked;
-  for (const button of [...$("lines").children, ...$("directions").children]) button.disabled = locked;
+  // 무르기 없음: 굴린 뒤에는 노선, 출발역, 방향을 바꿀 수 없다. 이어서 할 때도 노선과 출발역은 잠근다.
+  $("start").disabled = locked || state.turn > 1;
+  for (const button of $("lines").children) button.disabled = locked || state.turn > 1;
+  for (const button of $("directions").children) button.disabled = locked;
   $("roll").disabled = locked;
 
   const fork = arrived ? null : forkAhead();
@@ -415,16 +423,38 @@ async function roll() {
   $("after-roll").scrollIntoView({ behavior, block: "nearest" });
 }
 
+// 도착한 역을 새 출발역으로 삼아 노선도로 돌아간다. 가던 방향을 미리 골라 두고, 굴리기 전에 바꿀 수 있다.
+function continueGame() {
+  if (state.phase !== "arrived") return;
+  const station = arrivedStation();
+  const [next] = nextStations(state.line, station, state.path[state.rolled - 1]);
+  Object.assign(state, { phase: "ready", turn: state.turn + 1, rolled: 0, position: 0 });
+  farChoices.clear();
+  $("start").value = station;
+  chooseStart(station);
+  state.direction = next;
+  render();
+  $("intro").textContent = `${state.turn}번째 굴리기! ${withStation(station)}에서 이어서 가자. 방향은 바꿔도 돼.`;
+
+  window.addEventListener("popstate", () => {
+    $("intro").focus({ preventScroll: true }); // 화면을 읽어 주는 프로그램이 안내를 읽게 한다.
+    $("before-roll").scrollIntoView({ block: "nearest" });
+  }, { once: true });
+  history.back(); // 추천 결과를 열기 전의 노선도로 간다.
+}
+
 // ---------- 추천 결과 ----------
 
 const arrivedStation = () => state.path[state.rolled];
 // 받아 온 것은 기억해 두고, 같은 것을 다시 고르면 서버를 또 부르지 않는다.
-const foundPlaces = new Map(); // 장소 종류와 2km 선택 → 장소 목록과 far_famous
-const foundReasons = new Map(); // 장소 종류와 2km 선택, 말투 → 장소 id별 추천 이유
+const foundPlaces = new Map(); // 노선, 역, 장소 종류와 2km 선택 → 장소 목록과 far_famous
+const foundReasons = new Map(); // 위의 조건과 말투 → 장소 id별 추천 이유
 const farChoices = new Map(); // 장소 종류 → 2km 안의 유명한 곳까지 갈지 고른 답
 
 // 서버에 보낼 장소 조건. 사용자가 가겠다고 했을 때만 far를 넣는다.
 const placeChoices = (kind) => (farChoices.get(kind) ? { kind, far: true } : { kind });
+const placesKey = () => JSON.stringify([state.line, arrivedStation(), placeChoices(state.kind)]);
+const reasonsKey = () => JSON.stringify([placesKey(), state.tone]);
 
 // 보여 줄 화면은 "board"(노선도), "result"(추천 결과), "saved"(저장한 결과) 중 하나다.
 function showView(view) {
@@ -436,7 +466,7 @@ function openResult() {
   $("result-path").textContent = `${state.line}호선 ${withStation(state.start)}에서 ${state.direction} 방면으로 ${state.rolled}칸`;
   $("result-title").textContent = `${withStation(arrivedStation())} 도착!`;
   $("result-pips").replaceChildren(...makePips(state.rolled, 4.6));
-  history.pushState({ view: "result" }, "");
+  history.pushState({ view: "result", turn: state.turn }, "");
   showView("result");
   $("result-title").focus({ preventScroll: true });
   showPlaces();
@@ -505,7 +535,8 @@ function makePlace(place, i) {
 function drawPlaces(places) {
   $("reason-error").hidden = true;
   $("place-list").replaceChildren(...places.map(makePlace));
-  $("result-buttons").hidden = places.length === 0;
+  $("save").hidden = places.length === 0;
+  $("copy").hidden = places.length === 0;
   markResultSaved();
   $("result-side").hidden = places.length === 0;
   const pictured = places.find((place) => place.image);
@@ -538,8 +569,8 @@ function writeReasons(makeText, isWaiting = false) {
 async function showReasons() {
   const { kind, tone } = state;
   const choices = placeChoices(kind);
-  const key = JSON.stringify([choices, tone]);
-  const isCurrent = () => kind === state.kind && tone === state.tone;
+  const key = reasonsKey();
+  const isCurrent = () => key === reasonsKey();
   $("reason-error").hidden = true;
   markResultSaved();
   if ($("place-list").children.length === 0) return;
@@ -549,7 +580,7 @@ async function showReasons() {
     try {
       foundReasons.set(key, (await askServer("/api/reasons", { ...choices, tone })).reasons);
     } catch {
-      if (!isCurrent()) return; // 기다리는 동안 다른 종류나 말투를 골랐다.
+      if (!isCurrent()) return; // 기다리는 동안 다른 종류나 말투를 골랐거나, 이어서 진행했다.
       writeReasons(() => "");
       $("reason-error").hidden = false;
       return;
@@ -562,7 +593,7 @@ async function showPlaces() {
   const { kind } = state;
   const near = `${withStation(arrivedStation())} 근처`;
   const choices = placeChoices(kind);
-  const key = JSON.stringify(choices);
+  const key = placesKey();
   drawPlaces([]);
   if (!foundPlaces.has(key)) showNotice(`${near} ${kind} 찾는 중이야…`, "조금만 기다려 줘!");
 
@@ -571,10 +602,10 @@ async function showPlaces() {
     if (!foundPlaces.has(key)) foundPlaces.set(key, await askServer("/api/places", choices));
     found = foundPlaces.get(key);
   } catch {
-    if (kind === state.kind) showNotice("장소 정보를 불러오지 못했어.", "잠시 뒤 다시 시도해 줘. 도착한 역은 그대로야.", "retry");
+    if (key === placesKey()) showNotice("장소 정보를 불러오지 못했어.", "잠시 뒤 다시 시도해 줘. 도착한 역은 그대로야.", "retry");
     return;
   }
-  if (kind !== state.kind) return; // 기다리는 동안 다른 종류를 골랐다.
+  if (key !== placesKey()) return; // 기다리는 동안 다른 종류를 골랐거나, 이어서 진행했다.
   if (found.far_famous && !farChoices.has(kind)) {
     showNotice("앗, 1km 안에는 유명한 데가 없네!", "대신 2km 안에 제일 유명한 곳이 있어. 추천해 줄까?", "far-choices");
   } else if (found.places.length === 0) {
@@ -627,10 +658,10 @@ function makeMapNumber(place, i) {
 
 // 도착역과 추천 장소를 지도에 표시한다. 지도가 안 되어도 장소 목록은 그대로 둔다.
 async function showMap({ places, center }) {
-  const { kind } = state;
+  const key = placesKey();
   try {
     await loadMap();
-    if (kind !== state.kind || $("result-side").hidden) return; // 기다리는 동안 다른 종류를 골랐다.
+    if (key !== placesKey() || $("result-side").hidden) return; // 기다리는 동안 다른 종류를 골랐거나, 이어서 진행했다.
     $("map").hidden = false;
     $("map-error").hidden = true;
 
@@ -662,8 +693,8 @@ async function showMap({ places, center }) {
 // ---------- 결과 복사 ----------
 
 function resultText() {
-  const { places } = foundPlaces.get(JSON.stringify(placeChoices(state.kind)));
-  const reasons = foundReasons.get(JSON.stringify([placeChoices(state.kind), state.tone])) ?? {};
+  const { places } = foundPlaces.get(placesKey());
+  const reasons = foundReasons.get(reasonsKey()) ?? {};
   const lines = places.map((place, i) => [
     `${i + 1}. ${place.name} (${place.category}, 역에서 ${distanceText(place.distance)})`,
     reasons[place.id],
@@ -691,9 +722,9 @@ async function copyResult() {
 let isLoggedIn = false;
 let savedResults = [];
 let savedPlaces = new Map(); // 장소 id → 찜한 장소
-const savedHere = new Map(); // 지금 결과의 조건(종류, 2km 선택, 말투) → 저장한 결과의 id
+const savedHere = new Map(); // 몇 번째 굴리기인지와 결과의 조건 → 저장한 결과의 id
 
-const resultKey = () => JSON.stringify([placeChoices(state.kind), state.tone]);
+const resultKey = () => JSON.stringify([state.turn, reasonsKey()]);
 
 function markResultSaved() {
   const isSaved = savedHere.has(resultKey());
@@ -797,8 +828,8 @@ function saveThisResult() {
     }
     // 로그인하는 동안 화면이 바뀔 수 있어서, 저장할 것을 먼저 정해 둔다.
     const key = resultKey();
-    const reasons = foundReasons.get(key) ?? {};
-    const { places } = foundPlaces.get(JSON.stringify(placeChoices(state.kind)));
+    const reasons = foundReasons.get(reasonsKey()) ?? {};
+    const { places } = foundPlaces.get(placesKey());
     const result = {
       line: state.line, start: state.start, direction: state.direction, rolled: state.rolled,
       station: arrivedStation(), kind: state.kind, tone: state.tone,
@@ -828,7 +859,7 @@ function makeHeart(place) {
   button.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5 4.2 12.9a4.9 4.9 0 0 1 7-6.9l.8.8.8-.8a4.9 4.9 0 0 1 7 6.9z"/></svg>';
   const station = place.station ?? arrivedStation();
   button.addEventListener("click", () => whileBusy(button, async () => {
-    const reason = place.reason ?? foundReasons.get(resultKey())?.[place.id];
+    const reason = place.reason ?? foundReasons.get(reasonsKey())?.[place.id];
     const wasLoggedIn = isLoggedIn;
     if (!await ensureLogin()) return;
     // 방금 로그인했으면 전에 찜한 곳을 지우지 않고 찜하기만 한다.

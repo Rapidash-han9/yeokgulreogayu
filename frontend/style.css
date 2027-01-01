@@ -210,7 +210,7 @@ select {
 .arrived-info { display: flex; align-items: center; gap: 16px; }
 .arrived-info p { font-size: 20px; font-weight: 800; letter-spacing: -.02em; }
 .dice { flex: none; }
-#arrived-text:focus { outline: none; }
+#arrived-text:focus, .intro:focus { outline: none; }
 
 .see {
   height: 48px;
@@ -372,7 +372,7 @@ h2 { font-size: 20px; font-weight: 700; letter-spacing: -.02em; }
   background: var(--panel);
 }
 
-.result-buttons { display: flex; gap: 8px; margin-left: auto; }
+.result-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 
 .result-buttons button {
   height: 48px;
@@ -543,6 +543,8 @@ h2 { font-size: 20px; font-weight: 700; letter-spacing: -.02em; }
 @media (max-width: 480px) {
   .menu { gap: 0; }
   .menu button { padding: 0 10px; }
+  .result-buttons { flex: 1 0 100%; }
+  .result-buttons button { flex: 1 1 auto; padding: 0 8px; white-space: nowrap; }
   .place-buttons { flex-direction: column-reverse; align-items: flex-end; }
 }
 
