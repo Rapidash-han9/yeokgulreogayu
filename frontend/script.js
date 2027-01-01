@@ -91,15 +91,30 @@ function chooseLine(line) {
 // ---------- 전체 노선도 ----------
 
 const stationPlaces = new Map(); // 노선 → 역 이름별 위치
+const stationLoads = new Map(); // 노선 → 역 위치를 받아 오는 약속(Promise)
 const showLineMap = createLineMap($("line-map-picture"));
 
-// 노선을 처음 고를 때 역 위치를 받아 온다. 실패하면 노선도만 숨기고, 게임은 그대로 할 수 있다.
+// 한 노선의 역 위치를 한 번만 받아 온다. 실패하면 다음에 다시 시도한다.
+function loadStations(line) {
+  if (!stationLoads.has(line)) {
+    stationLoads.set(line, (async () => {
+      const response = await fetch(`/api/stations?line=${line}`);
+      if (!response.ok) throw new Error(`역 위치 실패: ${response.status}`);
+      stationPlaces.set(line, (await response.json()).stations);
+      return stationPlaces.get(line);
+    })().catch((error) => {
+      stationLoads.delete(line);
+      throw error;
+    }));
+  }
+  return stationLoads.get(line);
+}
+
+// 노선을 처음 고를 때 부른다. 실패하면 노선도만 숨기고, 게임은 그대로 할 수 있다.
 async function loadLineMap(line) {
   if (stationPlaces.has(line)) return;
   try {
-    const response = await fetch(`/api/stations?line=${line}`);
-    if (!response.ok) throw new Error(`역 위치 실패: ${response.status}`);
-    stationPlaces.set(line, (await response.json()).stations);
+    await loadStations(line);
     drawLineMap();
   } catch (error) {
     console.warn(error);
@@ -441,6 +456,27 @@ const distanceText = (meters) => (meters >= 995
   ? `약 ${Number((meters / 1000).toFixed(1))}km`
   : `약 ${Math.max(10, Math.round(meters / 10) * 10)}m`);
 
+// 카카오맵 길찾기 주소의 한 지점: 이름,위도,경도
+const mapSpot = (name, lat, lon) => `${encodeURIComponent(name)},${lat},${lon}`;
+
+const findLine = (station) => Object.keys(LINES).map(Number)
+  .find((line) => stationGroups(line).some(({ stations }) => stations.includes(station)));
+
+// 도착역에서 장소까지 걸어가는 길을 연다. 역 위치를 모르면 출발지가 빈 길찾기를 연다.
+async function setDirections(link, place) {
+  const goal = mapSpot(place.name, place.lat, place.lon);
+  link.href = `https://map.kakao.com/link/to/${goal}`;
+  const station = place.station ?? arrivedStation();
+  // 찜한 장소에는 노선이 없어서 역 이름으로 찾는다.
+  const line = place.station ? place.line ?? findLine(station) : state.line;
+  try {
+    const [lat, lon] = (await loadStations(line))[station];
+    link.href = `https://map.kakao.com/link/by/walk/${mapSpot(withStation(station), lat, lon)}/${goal}`;
+  } catch (error) {
+    console.warn(error);
+  }
+}
+
 function makePlace(place, i) {
   const item = document.createElement("li");
   const info = makeElement("div", "place-info", "");
@@ -454,7 +490,7 @@ function makePlace(place, i) {
   if (place.top) info.querySelector("h2").append(" ", makeElement("span", "top-badge", "이 역 대표"));
 
   const directions = makeElement("a", "directions-link", "길찾기");
-  directions.href = `https://map.kakao.com/link/to/${encodeURIComponent(place.name)},${place.lat},${place.lon}`;
+  setDirections(directions, place);
   directions.target = "_blank";
   directions.rel = "noopener";
   directions.setAttribute("aria-label", `${place.name} 길찾기 (카카오맵 새 창)`);
@@ -823,7 +859,7 @@ function makeSavedResult(result) {
   const date = new Date(result.saved_at).toLocaleDateString("ko-KR", { year: "numeric", month: "long", day: "numeric" });
   const details = document.createElement("details");
   const list = makeElement("ol", "place-list", "");
-  list.append(...result.places.map((place, i) => makePlace({ ...place, station: result.station }, i)));
+  list.append(...result.places.map((place, i) => makePlace({ ...place, line: result.line, station: result.station }, i)));
   details.append(makeElement("summary", "", `추천 장소 ${result.places.length}곳 보기`), list);
   info.append(
     makeElement("h2", "", `${withStation(result.station)} ${result.kind}`),
