@@ -10,6 +10,7 @@ import os
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
+from urllib.parse import urlencode
 
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
@@ -20,7 +21,7 @@ from fastapi.responses import JSONResponse
 import saved
 from places import KINDS, STATIONS, PlaceDataError, find_famous, find_places
 from reasons import TONES, ReasonError, write_reasons
-from saved import LoginError, SavedError, SavedPlace, SavedResult
+from saved import FullError, LoginError, SavedError, SavedPlace, SavedResult
 
 BASE_DIR = Path(__file__).parent
 FRONTEND_DIR = BASE_DIR / "frontend"
@@ -36,8 +37,17 @@ CACHE_CONTROL = "public, max-age=300, s-maxage=86400"
 # 한 사람의 자료는 Vercel도 브라우저도 기억해 두지 않는다.
 PRIVATE = {"Cache-Control": "private, no-store"}
 
+
+def only_plain_path(request: Request):
+    """/api/%72easons처럼 글자를 꾸민 주소는 받지 않는다. Vercel의 횟수 제한을 피해 갈 수 있기 때문이다."""
+    if b"%" in request.scope.get("raw_path", b""):
+        raise HTTPException(status_code=404, detail="없는 주소야.")
+
+
 # docs_url 등: 서버 기능 설명 페이지는 공개하지 않는다.
-app = FastAPI(title="역굴러가유~", docs_url=None, redoc_url=None, openapi_url=None)
+# redirect_slashes: 주소 끝에 /가 더 붙어도 다른 주소로 보내지 않고 404로 답한다.
+app = FastAPI(title="역굴러가유~", docs_url=None, redoc_url=None, openapi_url=None,
+              redirect_slashes=False, dependencies=[Depends(only_plain_path)])
 
 # 보안 설정은 vercel.json에 한 번만 적는다. 배포된 곳에서는 Vercel이, 내 컴퓨터에서는 이 서버가 붙인다.
 if not os.environ.get("VERCEL"):
@@ -70,9 +80,12 @@ def only_known_choices(request: Request):
 
     주소에 다른 글을 붙이면 Vercel이 기억해 둔 답을 못 쓰고 공공데이터와 AI를 매번 부르게 된다.
     """
-    names = [name for name, _ in request.query_params.multi_items()]
+    choices = request.query_params.multi_items()
+    names = [name for name, _ in choices]
     known = ["line", "station", "kind", "far", "tone"]
     if names != [name for name in known if name in names] or request.query_params.get("far", "true") != "true":
+        raise HTTPException(status_code=400, detail="모르는 조건이 있어.")
+    if request.url.query != urlencode(choices):  # 뜻은 같고 적는 방법만 다른 주소
         raise HTTPException(status_code=400, detail="모르는 조건이 있어.")
 
 
@@ -109,7 +122,7 @@ def places(line: str, station: str, kind: str, response: Response, far: bool = F
     return {"station": station, "center": {"lat": lat, "lon": lon}, "kind": kind, "places": found, "far_famous": far_famous}
 
 
-@app.get("/api/stations")
+@app.get("/api/stations", dependencies=[Depends(only_known_choices)])
 def stations(line: str, response: Response):
     """한 노선의 역 위치. 첫 화면의 전체 노선도를 그릴 때 쓴다."""
     if line not in STATIONS:
@@ -157,6 +170,12 @@ def login_needed(request: Request, error: LoginError):
 def saving_failed(request: Request, error: SavedError):
     logger.warning("저장 공간 실패 (%s): %s", request.method, error)
     return JSONResponse({"detail": "저장 공간에 연결하지 못했어. 잠시 뒤 다시 시도해 줘."}, status_code=502, headers=PRIVATE)
+
+
+@app.exception_handler(FullError)
+def saving_is_full(request: Request, error: FullError):
+    logger.warning("저장 공간 한도 (%s): %s", request.method, error)
+    return JSONResponse({"detail": "오늘 저장 공간을 너무 많이 써서 잠깐 멈췄어. 내일 다시 해 줘."}, status_code=507, headers=PRIVATE)
 
 
 def login_token(response: Response, authorization: Annotated[str | None, Header()] = None):

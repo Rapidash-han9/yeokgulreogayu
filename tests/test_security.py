@@ -56,6 +56,20 @@ class SecurityTest(unittest.TestCase):
         self.assertEqual(answer.json()["stations"]["잠실"], app.STATIONS["8"]["잠실"])
         self.assertEqual(self.client.get("/api/stations", params={"line": "10"}).status_code, 404)
 
+    def test_disguised_addresses_are_rejected(self):
+        """뜻은 같고 적는 방법만 다른 주소로 횟수 제한이나 기억해 둔 답을 피해 가지 못한다."""
+        expected = {"/api/%73tations?line=1": 404, "/api/stations/?line=1": 404, "/api/stations?lin%65=1": 400,
+                    "/api/stations?line=1&": 400, "/api/stations?line=1&x=1": 400, "/api/stations?line=1": 200}
+        for address, status in expected.items():
+            self.assertEqual(self.client.get(address, follow_redirects=False).status_code, status, address)
+
+    def test_broken_login_tokens_are_rejected(self):
+        with patch("saved.httpx.request") as store:
+            for token in ("x.eyJzdWIiOiJhIn0.\u00e9", "a b", "x" * 5000, ".."):
+                headers = {"Authorization": f"Bearer {token}".encode()}
+                self.assertEqual(self.client.get("/api/saved", headers=headers).status_code, 401)
+            store.assert_not_called()
+
     def test_hidden_pages_and_headers(self):
         for path in ("/docs", "/redoc", "/openapi.json"):
             self.assertEqual(self.client.get(path).status_code, 404)

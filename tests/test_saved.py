@@ -61,6 +61,15 @@ class SavedTest(unittest.TestCase):
         self.assertEqual(self.ask("GET", "/api/saved", httpx.Response(500)).status_code, 502)
         self.assertEqual(self.ask("GET", "/api/saved", httpx.ConnectTimeout("느림")).status_code, 502)
 
+    def test_full_storage_is_told_apart(self):
+        full = {"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", "message": "Quota exceeded."}}
+        for status in (429, 503):
+            answer = self.ask("POST", "/api/saved/places", httpx.Response(status, json=full), json=PLACE)
+            self.assertEqual(answer.status_code, 507)
+            self.assertNotIn("Quota", answer.text)
+        # 저장한 글에 같은 낱말이 있어도 한도로 잘못 보지 않는다.
+        self.assertEqual(self.ask("POST", "/api/saved/places", httpx.Response(200, json=full), json=PLACE).status_code, 200)
+
     def test_strange_things_are_not_saved(self):
         for path, item in (("places", {**PLACE, "id": "../results/r1"}), ("places", {**PLACE, "name": "가" * 201}),
                            ("results", {**RESULT, "places": []}), ("results", {**RESULT, "places": [PLACE] * 6})):

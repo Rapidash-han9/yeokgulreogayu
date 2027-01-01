@@ -2,7 +2,7 @@ import {
   LINES, MAX_ROLL, directionsFrom, forkName, isTerminal, lookAhead, nextStations, stationGroups,
 } from "./lines.js";
 import { createLineMap } from "./linemap.js";
-import { deleteSaved, leave, login, logout, prepareLogin, readSaved, savePlace, saveResult } from "./login.js";
+import { FullError, deleteSaved, leave, login, logout, prepareLogin, readSaved, savePlace, saveResult } from "./login.js";
 
 // ---------- 고를 수 있는 것과 지금 상태 ----------
 
@@ -742,6 +742,11 @@ async function whileBusy(button, work) {
   }
 }
 
+// 저장 공간을 다 썼으면 그렇다고 알려 주고, 아니면 usual을 보여 준다.
+function showSavingProblem(error, usual) {
+  showToast(error instanceof FullError ? error.message : usual);
+}
+
 // 서버에 보낼 장소. 추천 이유를 함께 넣는다.
 function placeToSave(place, reason = "") {
   const { id, name, address, category, lat, lon, distance, top = false } = place;
@@ -773,7 +778,7 @@ function saveThisResult() {
       showToast("결과를 저장했어!");
     } catch (error) {
       console.warn(error);
-      showToast("저장하지 못했어. 잠시 뒤 다시 시도해 줘.");
+      showSavingProblem(error, "저장하지 못했어. 잠시 뒤 다시 시도해 줘.");
     }
   });
 }
@@ -806,7 +811,7 @@ function makeHeart(place) {
       showToast(remove ? "찜을 지웠어." : "찜했어!");
     } catch (error) {
       console.warn(error);
-      showToast(remove ? "찜을 지우지 못했어. 다시 눌러 줘." : "찜하지 못했어. 다시 눌러 줘.");
+      showSavingProblem(error, remove ? "찜을 지우지 못했어. 다시 눌러 줘." : "찜하지 못했어. 다시 눌러 줘.");
     }
   }));
   return button;
@@ -839,19 +844,20 @@ function makeSavedResult(result) {
       showToast("삭제했어.");
     } catch (error) {
       console.warn(error);
-      showToast("삭제하지 못했어. 다시 눌러 줘.");
+      showSavingProblem(error, "삭제하지 못했어. 다시 눌러 줘.");
     }
   }));
   item.append(info, remove, details);
   return item;
 }
 
-// problem은 "loading"(불러오는 중)이나 "failed"(실패)다. 문제가 없으면 목록을 보여 준다.
+// problem은 "loading"(불러오는 중), "failed"(실패), "full"(저장 공간을 다 씀) 중 하나다. 문제가 없으면 목록을 보여 준다.
 function drawSaved(problem = "") {
   const notices = {
     login: ["로그인하면 저장한 결과를 볼 수 있어.", "구글 로그인 정보(이름, 이메일)와 저장한 내용은 구글 Firebase에 보관돼. AI에는 보내지 않아."],
     loading: ["저장한 결과를 불러오는 중이야…", "조금만 기다려 줘!"],
     failed: ["저장한 결과를 불러오지 못했어.", "저장한 건 그대로 있어. 잠시 뒤 다시 시도해 줘."],
+    full: ["오늘 저장 공간을 너무 많이 써서 잠깐 멈췄어.", "저장한 건 그대로 있어. 내일 다시 와 줘."],
   };
   const notice = isLoggedIn ? problem : "login";
   const [title, text] = notices[notice] ?? ["", ""];
@@ -859,6 +865,7 @@ function drawSaved(problem = "") {
   $("saved-notice-title").textContent = title;
   $("saved-notice-text").textContent = text;
   $("saved-login").hidden = notice !== "login";
+  $("saved-privacy").hidden = notice !== "login";
   $("saved-retry").hidden = notice !== "failed";
   $("saved-lists").hidden = Boolean(notice);
   drawSavedResults();
@@ -889,7 +896,7 @@ async function loadSaved() {
     drawSaved();
   } catch (error) {
     console.warn(error);
-    drawSaved("failed");
+    drawSaved(error instanceof FullError ? "full" : "failed");
   }
 }
 

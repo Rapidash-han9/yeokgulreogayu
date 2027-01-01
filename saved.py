@@ -27,6 +27,10 @@ class SavedError(Exception):
     """저장 공간을 쓰지 못했다."""
 
 
+class FullError(SavedError):
+    """무료로 쓸 수 있는 저장 공간이나 하루 횟수를 다 썼다."""
+
+
 class LoginError(Exception):
     """로그인하지 않았거나 로그인이 끝났다."""
 
@@ -70,8 +74,8 @@ def login_settings():
 def read_token(authorization):
     """"Bearer 토큰"에서 토큰을 꺼낸다."""
     scheme, _, token = (authorization or "").partition(" ")
-    if scheme != "Bearer" or not token:
-        raise LoginError("토큰이 없음")
+    if scheme != "Bearer" or not re.fullmatch(r"[A-Za-z0-9_.-]{1,4096}", token):
+        raise LoginError("토큰이 없거나 모양이 다름")
     return token
 
 
@@ -80,7 +84,7 @@ def user_id(token):
     try:
         body = token.split(".")[1]
         found = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))["sub"]
-    except (IndexError, KeyError, TypeError, ValueError):
+    except (IndexError, KeyError, RecursionError, TypeError, ValueError):
         raise LoginError("토큰을 읽을 수 없음") from None
     if not isinstance(found, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", found):
         raise LoginError("사용자 번호가 이상함")
@@ -104,6 +108,8 @@ def call_store(method, token, path, **options):
     if response.status_code in (401, 403):
         raise LoginError(f"거절됨: {response.status_code}")
     if response.status_code != 200:
+        if response.status_code == 429 or "RESOURCE_EXHAUSTED" in response.text:
+            raise FullError(f"한도를 넘음: {response.status_code}")
         raise SavedError(f"응답 {response.status_code}")
     try:
         return response.json()

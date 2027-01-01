@@ -550,6 +550,18 @@ h2 { font-size: 20px; font-weight: 700; letter-spacing: -.02em; }
 .photo img { display: block; width: 100%; border-radius: 10px; }
 .photo figcaption { margin-top: 8px; color: var(--gray-text); font-size: 14px; }
 
+/* ---------- 개인정보 안내 ---------- */
+
+.saved-privacy { margin-top: 14px; color: #444444; font-size: 15px; }
+.saved-privacy a, .privacy a { color: inherit; text-underline-offset: 4px; }
+.privacy { max-width: 800px; padding: clamp(32px, 4vw, 56px) var(--side) 56px; font-size: 17px; line-height: 1.7; }
+.privacy h1 { margin-bottom: 14px; }
+.privacy h2 { margin: 36px 0 8px; font-size: 22px; }
+.privacy ul { margin: 0; padding-left: 22px; }
+.privacy li { margin-bottom: 6px; }
+.privacy ul + p, .privacy p + ul { margin-top: 10px; }
+.privacy .privacy-date { margin-top: 36px; color: var(--gray-text); font-size: 15px; }
+
 /* ---------- 굴러가는 주사위 ---------- */
 
 .roll-scene {
@@ -603,6 +615,7 @@ h2 { font-size: 20px; font-weight: 700; letter-spacing: -.02em; }
 }
 
 .footer a { color: inherit; }
+.privacy-link { font-weight: 700; white-space: nowrap; }
 
 .toast {
   position: fixed;

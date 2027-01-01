@@ -74,10 +74,16 @@ export async function leave() {
     console.warn(error);
     if (error.code === "auth/popup-blocked") throw new Error("브라우저가 확인 창을 막았어. 팝업을 허용하고 다시 눌러 줘.");
     if (error.code === "auth/user-mismatch") throw new Error("지금 로그인한 계정과 다른 계정이야. 같은 계정을 골라 줘.");
+    if (error instanceof FullError) throw error;
     throw new Error(isDataDeleted
       ? "저장한 내용은 지웠는데 로그인 계정을 못 지웠어. 한 번 더 눌러 줘."
       : "탈퇴하지 못했어. 잠시 뒤 다시 시도해 줘.");
   }
+}
+
+// 무료로 쓸 수 있는 저장 공간을 다 썼을 때. 한 사람 탓이 아닐 수 있어서 누가 많이 썼다고는 하지 않는다.
+export class FullError extends Error {
+  message = "오늘 저장 공간을 너무 많이 써서 잠깐 멈췄어. 내일 다시 해 줘.";
 }
 
 async function askSaved(method, path = "", item = undefined) {
@@ -86,6 +92,7 @@ async function askSaved(method, path = "", item = undefined) {
   const headers = { Authorization: `Bearer ${await current.currentUser.getIdToken()}` };
   if (item) headers["Content-Type"] = "application/json";
   const response = await fetch(`/api/saved${path}`, { method, headers, body: item && JSON.stringify(item) });
+  if (response.status === 507) throw new FullError();
   if (!response.ok) throw new Error(`/api/saved${path} 실패: ${response.status}`);
   return response.json();
 }
