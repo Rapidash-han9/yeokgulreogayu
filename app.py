@@ -7,12 +7,17 @@
 import logging
 import os
 from pathlib import Path
+from typing import Annotated, Literal
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
+from fastapi import Path as UrlPath
+from fastapi.responses import JSONResponse
 
+import saved
 from places import KINDS, STATIONS, PlaceDataError, find_famous, find_places
 from reasons import TONES, ReasonError, write_reasons
+from saved import LoginError, SavedError, SavedPlace, SavedResult
 
 BASE_DIR = Path(__file__).parent
 FRONTEND_DIR = BASE_DIR / "frontend"
@@ -24,6 +29,9 @@ logger = logging.getLogger(__name__)
 
 # 같은 조건은 Vercel이 하루 동안 기억해 두고 답한다. 공공데이터와 AI를 덜 부르게 된다.
 CACHE_CONTROL = "public, max-age=300, s-maxage=86400"
+
+# 한 사람의 자료는 Vercel도 브라우저도 기억해 두지 않는다.
+PRIVATE = {"Cache-Control": "private, no-store"}
 
 app = FastAPI(title="역굴러가유~")
 
@@ -87,6 +95,60 @@ def reasons(line: str, station: str, kind: str, tone: str, response: Response, f
         raise HTTPException(status_code=502, detail="추천 이유를 불러오지 못했어. 잠시 뒤 다시 시도해 줘.")
     response.headers["Cache-Control"] = CACHE_CONTROL
     return {"station": station, "kind": kind, "tone": tone, "reasons": written}
+
+
+# ---------- 로그인한 사람의 저장과 찜 ----------
+
+@app.exception_handler(LoginError)
+def login_needed(request: Request, error: LoginError):
+    return JSONResponse({"detail": "다시 로그인해 줘."}, status_code=401, headers=PRIVATE)
+
+
+@app.exception_handler(SavedError)
+def saving_failed(request: Request, error: SavedError):
+    logger.warning("저장 공간 실패 (%s): %s", request.method, error)
+    return JSONResponse({"detail": "저장 공간에 연결하지 못했어. 잠시 뒤 다시 시도해 줘."}, status_code=502, headers=PRIVATE)
+
+
+def login_token(response: Response, authorization: Annotated[str | None, Header()] = None):
+    response.headers.update(PRIVATE)
+    return saved.read_token(authorization)
+
+
+Token = Annotated[str, Depends(login_token)]
+SavedId = Annotated[str, UrlPath(pattern=r"^[\w-]{1,80}$")]
+
+
+@app.get("/api/login-settings")
+def login_settings():
+    """화면에서 구글 로그인 창을 열 때 쓰는 값."""
+    settings = saved.login_settings()
+    if not settings:
+        logger.warning("FIREBASE_API_KEY나 FIREBASE_PROJECT_ID가 없음")
+        raise HTTPException(status_code=503, detail="로그인을 준비하지 못했어.")
+    return settings
+
+
+@app.get("/api/saved")
+def read_saved(token: Token):
+    """저장한 결과와 찜한 장소를 최근 순서로 돌려준다."""
+    return {"results": saved.read_all(token, saved.RESULTS), "places": saved.read_all(token, saved.PLACES)}
+
+
+@app.post("/api/saved/results")
+def add_result(result: SavedResult, token: Token):
+    return saved.save_result(token, result)
+
+
+@app.post("/api/saved/places")
+def add_place(place: SavedPlace, token: Token):
+    return saved.save_place(token, place)
+
+
+@app.delete("/api/saved/{group}/{number}")
+def delete_saved(group: Literal["results", "places"], number: SavedId, token: Token):
+    saved.delete(token, group, number)
+    return {"status": "ok"}
 
 
 # fallback=None: 없는 주소는 첫 화면으로 돌려보내지 않고 404로 답한다.

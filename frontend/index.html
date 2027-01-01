@@ -14,8 +14,8 @@
   <header class="header">
     <a class="logo" href="/">역굴러가유~</a>
     <nav class="menu" aria-label="메뉴">
-      <button type="button" data-soon="저장한 결과 보기는 아직 만드는 중이야.">저장한 결과</button>
-      <button type="button" class="login" data-soon="로그인은 아직 만드는 중이야.">로그인</button>
+      <button type="button" id="open-saved">저장한 결과</button>
+      <button type="button" class="login" id="login">로그인</button>
     </nav>
   </header>
 
@@ -86,7 +86,10 @@
         <p class="result-path" id="result-path"></p>
         <h1 class="result-title" id="result-title" tabindex="-1"></h1>
       </div>
-      <button type="button" class="copy" id="copy" hidden>결과 복사</button>
+      <div class="result-buttons" id="result-buttons" hidden>
+        <button type="button" id="copy">결과 복사</button>
+        <button type="button" class="is-main" id="save">결과 저장</button>
+      </div>
     </section>
 
     <div class="result-body">
@@ -117,6 +120,25 @@
           <img id="photo-image" alt="">
           <figcaption id="photo-name"></figcaption>
         </figure>
+      </div>
+    </div>
+  </main>
+
+  <main id="saved" hidden>
+    <div class="saved-body">
+      <h1 id="saved-title" tabindex="-1">저장한 결과</h1>
+      <div class="notice" id="saved-notice" role="status" hidden>
+        <p class="notice-title" id="saved-notice-title"></p>
+        <p id="saved-notice-text"></p>
+      </div>
+      <button type="button" class="retry" id="saved-login" hidden>구글로 로그인</button>
+      <button type="button" class="retry" id="saved-retry" hidden>다시 불러오기</button>
+      <div id="saved-lists" hidden>
+        <p class="saved-empty" id="results-empty">아직 저장한 결과가 없어. 주사위를 굴리고 "결과 저장"을 눌러 봐.</p>
+        <ol class="saved-results" id="saved-results"></ol>
+        <h2 class="saved-heading">찜한 장소</h2>
+        <p class="saved-empty" id="places-empty">아직 찜한 장소가 없어. 추천 목록에서 하트를 눌러 봐.</p>
+        <ol class="place-list" id="saved-places"></ol>
       </div>
     </div>
   </main>

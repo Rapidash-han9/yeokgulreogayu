@@ -1,0 +1,74 @@
+// 구글 로그인과, 로그인한 사람의 저장·찜을 우리 서버(/api/saved)에 부탁하는 일을 맡는다.
+// 화면은 script.js가 그린다.
+
+const FIREBASE = "https://www.gstatic.com/firebasejs/13.5.1";
+
+let ready; // Firebase를 불러오는 중이거나 다 불러왔으면 그 약속(Promise)
+let onUserChange = () => {};
+
+// Firebase를 불러온다. 실패하면 다음에 다시 시도한다.
+function loadFirebase() {
+  ready ??= (async () => {
+    const [{ initializeApp }, auth, response] = await Promise.all([
+      import(`${FIREBASE}/firebase-app.js`),
+      import(`${FIREBASE}/firebase-auth.js`),
+      fetch("/api/login-settings"),
+    ]);
+    if (!response.ok) throw new Error(`로그인 설정 실패: ${response.status}`);
+    const current = auth.getAuth(initializeApp(await response.json()));
+    current.languageCode = "ko";
+    auth.onAuthStateChanged(current, (user) => onUserChange(user));
+    return { ...auth, current };
+  })().catch((error) => {
+    ready = undefined;
+    throw error;
+  });
+  return ready;
+}
+
+// 로그인 버튼을 누르기 전에 미리 불러온다. 누른 뒤에 불러오면 브라우저가 로그인 창을 막을 수 있다.
+// 로그인 상태가 바뀔 때마다 onChange(로그인한 사람 또는 null)를 부른다.
+export function prepareLogin(onChange) {
+  onUserChange = onChange;
+  loadFirebase().catch((error) => console.warn(error));
+}
+
+const QUIET_CODES = ["auth/popup-closed-by-user", "auth/cancelled-popup-request"];
+
+// 구글 로그인 창을 연다. 로그인하면 true, 사용자가 창을 닫으면 false다.
+export async function login() {
+  if (/KAKAOTALK|Instagram|FBAN|FBAV|Line\//i.test(navigator.userAgent)) {
+    throw new Error("앱 안에서는 구글 로그인이 안 돼. 크롬이나 사파리로 열어 줘.");
+  }
+  try {
+    const { signInWithPopup, GoogleAuthProvider, current } = await loadFirebase();
+    await signInWithPopup(current, new GoogleAuthProvider());
+    return true;
+  } catch (error) {
+    if (QUIET_CODES.includes(error.code)) return false;
+    console.warn(error);
+    throw new Error(error.code === "auth/popup-blocked"
+      ? "브라우저가 로그인 창을 막았어. 팝업을 허용하고 다시 눌러 줘."
+      : "로그인하지 못했어. 잠시 뒤 다시 시도해 줘.");
+  }
+}
+
+export async function logout() {
+  const { signOut, current } = await loadFirebase();
+  await signOut(current);
+}
+
+async function askSaved(method, path = "", item = undefined) {
+  const { current } = await loadFirebase();
+  if (!current.currentUser) throw new Error("로그인이 끝났어. 다시 로그인해 줘.");
+  const headers = { Authorization: `Bearer ${await current.currentUser.getIdToken()}` };
+  if (item) headers["Content-Type"] = "application/json";
+  const response = await fetch(`/api/saved${path}`, { method, headers, body: item && JSON.stringify(item) });
+  if (!response.ok) throw new Error(`/api/saved${path} 실패: ${response.status}`);
+  return response.json();
+}
+
+export const readSaved = () => askSaved("GET");
+export const saveResult = (result) => askSaved("POST", "/results", result);
+export const savePlace = (place) => askSaved("POST", "/places", place);
+export const deleteSaved = (group, id) => askSaved("DELETE", `/${group}/${encodeURIComponent(id)}`);

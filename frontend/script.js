@@ -1,6 +1,7 @@
 import {
   LINES, MAX_ROLL, directionsFrom, forkName, isTerminal, lookAhead, nextStations, stationGroups,
 } from "./lines.js";
+import { deleteSaved, login, logout, prepareLogin, readSaved, savePlace, saveResult } from "./login.js";
 
 // ---------- 고를 수 있는 것과 지금 상태 ----------
 
@@ -111,6 +112,11 @@ function setUp() {
   $("see").addEventListener("click", openResult);
   $("retry").addEventListener("click", showPlaces);
   $("copy").addEventListener("click", copyResult);
+  $("save").addEventListener("click", saveThisResult);
+  $("login").addEventListener("click", toggleLogin);
+  $("open-saved").addEventListener("click", openSaved);
+  $("saved-login").addEventListener("click", () => ensureLogin());
+  $("saved-retry").addEventListener("click", loadSaved);
   $("far-choices").addEventListener("click", (event) => {
     const button = event.target.closest("button");
     if (!button) return;
@@ -123,14 +129,10 @@ function setUp() {
   $("photo-image").addEventListener("error", () => { $("photo").hidden = true; });
   // 결과를 보다가 뒤로 가기를 누르면 노선도로 돌아간다.
   history.replaceState(null, "");
-  window.addEventListener("popstate", (event) => showView(event.state?.view === "result"));
+  window.addEventListener("popstate", (event) => showView(event.state?.view ?? "board"));
   $("stops").addEventListener("click", (event) => {
     const button = event.target.closest("button[data-next]");
     if (button) onForkChosen(button.dataset.next);
-  });
-
-  document.querySelectorAll("[data-soon]").forEach((button) => {
-    button.addEventListener("click", () => showToast(button.dataset.soon));
   });
 }
 
@@ -364,9 +366,9 @@ const farChoices = new Map(); // 장소 종류 → 2km 안의 유명한 곳까�
 // 서버에 보낼 장소 조건. 사용자가 가겠다고 했을 때만 far를 넣는다.
 const placeChoices = (kind) => (farChoices.get(kind) ? { kind, far: true } : { kind });
 
-function showView(isResult) {
-  $("board").hidden = isResult;
-  $("result").hidden = !isResult;
+// 보여 줄 화면은 "board"(노선도), "result"(추천 결과), "saved"(저장한 결과) 중 하나다.
+function showView(view) {
+  for (const id of ["board", "result", "saved"]) $(id).hidden = id !== view;
   window.scrollTo(0, 0);
 }
 
@@ -375,7 +377,7 @@ function openResult() {
   $("result-title").textContent = `${withStation(arrivedStation())} 도착!`;
   $("result-pips").replaceChildren(...makePips(state.rolled, 4.6));
   history.pushState({ view: "result" }, "");
-  showView(true);
+  showView("result");
   $("result-title").focus({ preventScroll: true });
   showPlaces();
 }
@@ -399,10 +401,11 @@ function makePlace(place, i) {
   const info = makeElement("div", "place-info", "");
   info.append(
     makeElement("h2", "", place.name),
-    makeElement("p", "", `${place.category} · 역에서 ${distanceText(place.distance)}`),
+    makeElement("p", "", `${place.category} · ${place.station ? withStation(place.station) : "역"}에서 ${distanceText(place.distance)}`),
     makeElement("p", "place-address", place.address),
     makeElement("p", "place-reason", ""),
   );
+  info.querySelector(".place-reason").textContent = place.reason ?? "";
   if (place.top) info.querySelector("h2").append(" ", makeElement("span", "top-badge", "이 역 대표"));
 
   const directions = makeElement("a", "directions-link", "길찾기");
@@ -412,14 +415,17 @@ function makePlace(place, i) {
   directions.setAttribute("aria-label", `${place.name} 길찾기 (카카오맵 새 창)`);
 
   item.dataset.id = place.id;
-  item.append(makeElement("span", "place-number", i + 1), info, directions);
+  const buttons = makeElement("div", "place-buttons", "");
+  buttons.append(makeHeart(place), directions);
+  item.append(makeElement("span", "place-number", i + 1), info, buttons);
   return item;
 }
 
 function drawPlaces(places) {
   $("reason-error").hidden = true;
   $("place-list").replaceChildren(...places.map(makePlace));
-  $("copy").hidden = places.length === 0;
+  $("result-buttons").hidden = places.length === 0;
+  markResultSaved();
   $("result-side").hidden = places.length === 0;
   const pictured = places.find((place) => place.image);
   $("photo").hidden = !pictured;
@@ -454,6 +460,7 @@ async function showReasons() {
   const key = JSON.stringify([choices, tone]);
   const isCurrent = () => kind === state.kind && tone === state.tone;
   $("reason-error").hidden = true;
+  markResultSaved();
   if ($("place-list").children.length === 0) return;
 
   if (!foundReasons.has(key)) {
@@ -598,6 +605,232 @@ async function copyResult() {
   }
 }
 
+// ---------- 로그인, 저장, 찜 ----------
+
+let isLoggedIn = false;
+let savedResults = [];
+let savedPlaces = new Map(); // 장소 id → 찜한 장소
+const savedHere = new Map(); // 지금 결과의 조건(종류, 2km 선택, 말투) → 저장한 결과의 id
+
+const resultKey = () => JSON.stringify([placeChoices(state.kind), state.tone]);
+
+function markResultSaved() {
+  const isSaved = savedHere.has(resultKey());
+  $("save").disabled = isSaved;
+  $("save").textContent = isSaved ? "저장했어" : "결과 저장";
+}
+
+function markHearts() {
+  for (const heart of document.querySelectorAll(".heart")) {
+    heart.setAttribute("aria-pressed", String(savedPlaces.has(heart.dataset.id)));
+  }
+}
+
+function onUserChange(user) {
+  isLoggedIn = Boolean(user);
+  $("login").textContent = isLoggedIn ? "로그아웃" : "로그인";
+  savedResults = [];
+  savedPlaces = new Map();
+  savedHere.clear();
+  markResultSaved();
+  markHearts();
+  if (isLoggedIn) loadSaved();
+  else drawSaved();
+}
+
+// 로그인되어 있는지 본다. 아니면 구글 로그인 창을 열고, 로그인했는지 돌려준다.
+async function ensureLogin() {
+  if (isLoggedIn) return true;
+  try {
+    return await login();
+  } catch (error) {
+    showToast(error.message);
+    return false;
+  }
+}
+
+async function toggleLogin() {
+  if (!isLoggedIn) {
+    if (await ensureLogin()) showToast("로그인했어!");
+    return;
+  }
+  try {
+    await logout();
+    showToast("로그아웃했어.");
+  } catch {
+    showToast("로그아웃하지 못했어. 다시 눌러 줘.");
+  }
+}
+
+// 버튼을 누른 일이 끝날 때까지 다시 못 누르게 한다.
+async function whileBusy(button, work) {
+  if (button.getAttribute("aria-busy") === "true") return;
+  button.setAttribute("aria-busy", "true");
+  try {
+    await work();
+  } finally {
+    button.removeAttribute("aria-busy");
+  }
+}
+
+// 서버에 보낼 장소. 추천 이유를 함께 넣는다.
+function placeToSave(place, reason = "") {
+  const { id, name, address, category, lat, lon, distance, top = false } = place;
+  return { id, name, address, category, lat, lon, distance, top, reason };
+}
+
+function saveThisResult() {
+  return whileBusy($("save"), async () => {
+    if (document.querySelector("#place-list .is-waiting")) {
+      showToast("추천 이유를 쓰는 중이야. 조금만 기다려 줘.");
+      return;
+    }
+    // 로그인하는 동안 화면이 바뀔 수 있어서, 저장할 것을 먼저 정해 둔다.
+    const key = resultKey();
+    const reasons = foundReasons.get(key) ?? {};
+    const { places } = foundPlaces.get(JSON.stringify(placeChoices(state.kind)));
+    const result = {
+      line: state.line, start: state.start, direction: state.direction, rolled: state.rolled,
+      station: arrivedStation(), kind: state.kind, tone: state.tone,
+      places: places.map((place) => placeToSave(place, reasons[place.id])),
+    };
+    if (!await ensureLogin()) return;
+    try {
+      const { id, saved_at } = await saveResult(result);
+      savedResults.unshift({ ...result, id, saved_at });
+      savedHere.set(key, id);
+      markResultSaved();
+      drawSavedResults();
+      showToast("결과를 저장했어!");
+    } catch (error) {
+      console.warn(error);
+      showToast("저장하지 못했어. 잠시 뒤 다시 시도해 줘.");
+    }
+  });
+}
+
+function makeHeart(place) {
+  const button = makeElement("button", "heart", "");
+  button.type = "button";
+  button.dataset.id = place.id;
+  button.setAttribute("aria-label", `${place.name} 찜`);
+  button.setAttribute("aria-pressed", String(savedPlaces.has(place.id)));
+  button.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5 4.2 12.9a4.9 4.9 0 0 1 7-6.9l.8.8.8-.8a4.9 4.9 0 0 1 7 6.9z"/></svg>';
+  const station = place.station ?? arrivedStation();
+  button.addEventListener("click", () => whileBusy(button, async () => {
+    const reason = place.reason ?? foundReasons.get(resultKey())?.[place.id];
+    const wasLoggedIn = isLoggedIn;
+    if (!await ensureLogin()) return;
+    // 방금 로그인했으면 전에 찜한 곳을 지우지 않고 찜하기만 한다.
+    const remove = wasLoggedIn && savedPlaces.has(place.id);
+    try {
+      if (remove) {
+        await deleteSaved("places", place.id);
+        savedPlaces.delete(place.id);
+      } else {
+        const item = { ...placeToSave(place, reason), station };
+        const { saved_at } = await savePlace(item);
+        savedPlaces = new Map([[place.id, { ...item, saved_at }], ...savedPlaces]);
+      }
+      markHearts();
+      drawSavedPlaces();
+      showToast(remove ? "찜을 지웠어." : "찜했어!");
+    } catch (error) {
+      console.warn(error);
+      showToast(remove ? "찜을 지우지 못했어. 다시 눌러 줘." : "찜하지 못했어. 다시 눌러 줘.");
+    }
+  }));
+  return button;
+}
+
+function makeSavedResult(result) {
+  const item = document.createElement("li");
+  const info = makeElement("div", "saved-result", "");
+  const date = new Date(result.saved_at).toLocaleDateString("ko-KR", { year: "numeric", month: "long", day: "numeric" });
+  const details = document.createElement("details");
+  const list = makeElement("ol", "place-list", "");
+  list.append(...result.places.map((place, i) => makePlace({ ...place, station: result.station }, i)));
+  details.append(makeElement("summary", "", `추천 장소 ${result.places.length}곳 보기`), list);
+  info.append(
+    makeElement("h2", "", `${withStation(result.station)} ${result.kind}`),
+    makeElement("p", "", `${result.line}호선 ${withStation(result.start)}에서 ${result.direction} 방면으로 ${result.rolled}칸 · ${date}`),
+  );
+
+  const remove = makeElement("button", "delete", "삭제");
+  remove.type = "button";
+  remove.setAttribute("aria-label", `${withStation(result.station)} ${result.kind} 결과 삭제`);
+  remove.addEventListener("click", () => whileBusy(remove, async () => {
+    if (!window.confirm("이 결과를 삭제할까? 되돌릴 수 없어.")) return;
+    try {
+      await deleteSaved("results", result.id);
+      savedResults = savedResults.filter(({ id }) => id !== result.id);
+      for (const [key, id] of savedHere) if (id === result.id) savedHere.delete(key);
+      markResultSaved();
+      drawSavedResults();
+      showToast("삭제했어.");
+    } catch (error) {
+      console.warn(error);
+      showToast("삭제하지 못했어. 다시 눌러 줘.");
+    }
+  }));
+  item.append(info, remove, details);
+  return item;
+}
+
+// problem은 "loading"(불러오는 중)이나 "failed"(실패)다. 문제가 없으면 목록을 보여 준다.
+function drawSaved(problem = "") {
+  const notices = {
+    login: ["로그인하면 저장한 결과를 볼 수 있어.", "구글 로그인 정보(이름, 이메일)와 저장한 내용은 구글 Firebase에 보관돼. AI에는 보내지 않아."],
+    loading: ["저장한 결과를 불러오는 중이야…", "조금만 기다려 줘!"],
+    failed: ["저장한 결과를 불러오지 못했어.", "저장한 건 그대로 있어. 잠시 뒤 다시 시도해 줘."],
+  };
+  const notice = isLoggedIn ? problem : "login";
+  const [title, text] = notices[notice] ?? ["", ""];
+  $("saved-notice").hidden = !notice;
+  $("saved-notice-title").textContent = title;
+  $("saved-notice-text").textContent = text;
+  $("saved-login").hidden = notice !== "login";
+  $("saved-retry").hidden = notice !== "failed";
+  $("saved-lists").hidden = Boolean(notice);
+  drawSavedResults();
+  drawSavedPlaces();
+}
+
+function drawSavedResults() {
+  $("saved-results").replaceChildren(...savedResults.map(makeSavedResult));
+  $("results-empty").hidden = savedResults.length > 0;
+}
+
+function drawSavedPlaces() {
+  const places = [...savedPlaces.values()];
+  $("saved-places").replaceChildren(...places.map(makePlace));
+  $("places-empty").hidden = places.length > 0;
+}
+
+async function loadSaved() {
+  drawSaved("loading");
+  try {
+    const { results, places } = await readSaved();
+    // 기다리는 동안 새로 저장하거나 찜한 것을 잃지 않게 합친다.
+    const newResults = savedResults.filter(({ id }) => !results.some((result) => result.id === id));
+    const newPlaces = [...savedPlaces].filter(([id]) => !places.some((place) => place.id === id));
+    savedResults = [...newResults, ...results];
+    savedPlaces = new Map([...newPlaces, ...places.map((place) => [place.id, place])]);
+    markHearts();
+    drawSaved();
+  } catch (error) {
+    console.warn(error);
+    drawSaved("failed");
+  }
+}
+
+function openSaved() {
+  if (!$("saved").hidden) return;
+  history.pushState({ view: "saved" }, "");
+  showView("saved");
+  $("saved-title").focus({ preventScroll: true });
+}
+
 // ---------- 잠깐 보이는 안내 ----------
 
 let toastTimer;
@@ -612,3 +845,5 @@ function showToast(message) {
 setUp();
 setUpCube();
 chooseLine(state.line);
+drawSaved();
+prepareLogin(onUserChange);
