@@ -40,10 +40,11 @@ export function prepareLogin(onChange) {
 const QUIET_CODES = ["auth/popup-closed-by-user", "auth/cancelled-popup-request"];
 
 // 로그인 창이 막혔을 때의 안내. 누른 지 오래되어 막힌 것이면 그사이 준비가 끝나서, 다시 누르면 열린다.
+// 누르자마자 막혔으면 광고 차단 프로그램이나 브라우저 설정이 막은 것이다.
 function blockedMessage() {
   return navigator.userActivation?.isActive === false
     ? "준비하느라 조금 늦었어. 이제 됐으니 한 번 더 눌러 줘."
-    : "브라우저가 로그인 창을 막았어. 주소창 오른쪽 끝의 아이콘을 눌러 팝업을 허용하고 다시 눌러 줘.";
+    : "로그인 창이 막혔어. 광고 차단 프로그램을 쓰고 있으면 이 사이트에서는 끄고, 아니면 브라우저에서 팝업을 허용해 줘.";
 }
 
 // 구글 로그인 창을 연다. 로그인하면 true, 사용자가 창을 닫으면 false다.
