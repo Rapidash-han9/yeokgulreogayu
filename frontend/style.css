@@ -31,6 +31,10 @@ body {
 h1, h2, p, ol { margin: 0; }
 button, select { color: inherit; font: inherit; }
 button { cursor: pointer; }
+
+/* 첫 화면과 버튼은 글을 읽거나 복사하는 곳이 아니라 누르는 곳이라, 글자가 선택되거나 글자 커서가 나오지 않게 한다. */
+button, .board { caret-color: transparent; -webkit-user-select: none; user-select: none; }
+.board { cursor: default; }
 [hidden] { display: none !important; }
 
 /* 화면에는 안 보이지만, 화면을 읽어 주는 프로그램은 읽는 글 */
