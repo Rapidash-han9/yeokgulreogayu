@@ -24,9 +24,10 @@ const PIPS = {
 // path는 출발역부터 지나온 역과 앞으로 갈 역이다. 갈림길을 만나면 거기서 끊기고, 고르면 이어진다.
 // rolled는 나온 숫자, position은 지금까지 이동한 칸 수다.
 // turn은 몇 번째 굴리기인지다. 두 번째부터는 앞에서 도착한 역이 출발역이 된다.
+// 갈림길 역에서 이어 가면 direction이 null이고, 굴린 뒤에 고른다. cameFrom은 그 역에 오기 바로 전 역이다.
 const state = {
   line: 2, start: "강남", direction: "역삼", kind: "볼거리", tone: "신난 친구",
-  phase: "ready", turn: 1, rolled: 0, position: 0, path: [],
+  phase: "ready", turn: 1, rolled: 0, position: 0, path: [], cameFrom: undefined,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -231,7 +232,7 @@ function makeStop(name, i) {
 function forkAhead() {
   if (state.path.length > MAX_ROLL) return null;
   const station = state.path.at(-1);
-  return { station, options: nextStations(state.line, station, state.path.at(-2)) };
+  return { station, options: nextStations(state.line, station, state.path.at(-2) ?? state.cameFrom) };
 }
 
 function makeForkItem({ station, options }) {
@@ -263,13 +264,14 @@ function routeTitle(fork) {
   if (state.phase === "arrived") return "여기로 가자!";
   if (state.phase === "choosing") return "잠깐, 길을 골라 줘!";
   if (state.phase === "rolling") return "이동하는 중";
+  if (!state.direction) return "여기서 길이 갈라져!";
   return fork ? "지금 굴리면 이 길로 가" : "지금 굴리면 이 중 한 역으로 가";
 }
 
 function render() {
   const locked = state.phase !== "ready";
   const arrived = state.phase === "arrived";
-  if (!locked) state.path = lookAhead(state.line, [state.start, state.direction]);
+  if (!locked) state.path = state.direction ? lookAhead(state.line, [state.start, state.direction]) : [state.start];
 
   markChoices("lines", state.line);
   markChoices("directions", state.direction);
@@ -405,6 +407,7 @@ async function roll() {
   while (state.position < state.rolled) {
     if (state.position === state.path.length - 1) {
       state.path = lookAhead(state.line, [...state.path, await askFork(behavior)]);
+      state.direction ??= state.path[1];
     }
     state.position += 1;
     render();
@@ -424,17 +427,20 @@ async function roll() {
 }
 
 // 도착한 역을 새 출발역으로 삼아 노선도로 돌아간다. 가던 방향을 미리 골라 두고, 굴리기 전에 바꿀 수 있다.
+// 갈림길 역이면 미리 고르지 않고, 가다가 갈림길을 만났을 때처럼 굴린 뒤에 물어본다.
 function continueGame() {
   if (state.phase !== "arrived") return;
   const station = arrivedStation();
-  const [next] = nextStations(state.line, station, state.path[state.rolled - 1]);
-  Object.assign(state, { phase: "ready", turn: state.turn + 1, rolled: 0, position: 0 });
+  const cameFrom = state.path[state.rolled - 1];
+  const options = nextStations(state.line, station, cameFrom);
+  const isFork = options.length > 1;
+  Object.assign(state, { cameFrom, phase: "ready", turn: state.turn + 1, rolled: 0, position: 0 });
   farChoices.clear();
   $("start").value = station;
   chooseStart(station);
-  state.direction = next;
+  state.direction = isFork ? null : options[0];
   render();
-  $("intro").textContent = `${state.turn}번째 굴리기! ${withStation(station)}에서 이어서 가자. 방향은 바꿔도 돼.`;
+  $("intro").textContent = `${state.turn}번째 굴리기! ${withStation(station)}에서 이어서 가자. ${isFork ? "갈림길이라 굴리고 나서 길을 골라." : "방향은 바꿔도 돼."}`;
 
   window.addEventListener("popstate", () => {
     $("intro").focus({ preventScroll: true }); // 화면을 읽어 주는 프로그램이 안내를 읽게 한다.
