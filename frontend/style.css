@@ -240,7 +240,26 @@ h2 { font-size: 20px; font-weight: 700; letter-spacing: -.02em; }
 .stops { container-type: inline-size; flex: 1 1 232px; min-width: 0; padding: 0; list-style: none; }
 
 /* 전체 노선도. 카드로 나누지 않고 배경 위에 바로 그린다. */
-.line-map { flex: 1.4 1 260px; min-width: 0; max-width: 480px; margin: 0; }
+.line-side { flex: 1.4 1 260px; min-width: 0; max-width: 480px; }
+.line-map { margin: 0; }
+
+.open-full-map {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-bottom: 18px;
+  padding: 0 16px 0 12px;
+  border: 2px solid var(--black);
+  border-radius: 8px;
+  background: var(--white);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.open-full-map:hover { background: #f3f3f3; }
+.open-full-map:disabled { cursor: not-allowed; opacity: .45; }
+
 .line-map figcaption { margin-bottom: 8px; font-size: 15px; font-weight: 700; }
 .line-map svg { display: block; width: 100%; }
 .line-badge { display: inline-grid; place-items: center; width: 24px; height: 24px; margin-right: 3px; border-radius: 50%; background: var(--line-color); }
@@ -360,6 +379,78 @@ h2 { font-size: 20px; font-weight: 700; letter-spacing: -.02em; }
   font-weight: 700;
   white-space: nowrap;
 }
+
+/* ---------- 전체 노선도 ---------- */
+
+.full-map {
+  width: min(1120px, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  overflow: hidden;
+  border: 3px solid var(--black);
+  border-radius: 12px;
+  color: var(--black);
+}
+
+.full-map[open] { display: flex; flex-direction: column; }
+.full-map::backdrop { background: rgb(17 17 17 / .6); }
+body:has(.full-map[open]) { overflow: hidden; }
+
+.full-map-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px clamp(14px, 2.4vw, 28px); background: var(--panel); }
+.full-map-top h2 { display: flex; align-items: center; font-size: clamp(16px, 2vw, 20px); }
+.full-map-top .line-badge { flex: none; width: 28px; height: 28px; font-size: 16px; line-height: 1; }
+.full-map-top button { flex: none; min-height: 44px; padding: 0 18px; border: 1px solid var(--black); border-radius: 8px; background: var(--white); font-weight: 700; }
+.full-map-guide { padding: 10px clamp(14px, 2.4vw, 28px); border-bottom: 1px solid #e4e4e4; color: #444444; font-size: 14px; }
+.full-map-body { padding: 24px clamp(14px, 2.4vw, 28px) 28px; overflow: auto; overscroll-behavior: contain; }
+.full-map-road { margin: 30px 0 18px; font-size: 17px; font-weight: 800; }
+.full-map-loop { margin-top: 12px; color: #444444; font-size: 14px; }
+
+/* 보드게임판: 역이 한 칸씩 구불구불 이어진다. */
+.game-map { --gap: 14px; display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); gap: 20px var(--gap); padding: 0; isolation: isolate; list-style: none; }
+
+.game-tile {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 60px;
+  padding: 4px;
+  border: 2.5px solid var(--line-color);
+  border-radius: 8px;
+  background: var(--white);
+  font-size: 14.5px;
+  font-weight: 500;
+  line-height: 1.15;
+  text-align: center;
+}
+
+/* 다음 칸으로 이어지는 선 */
+.game-tile::before { content: ""; position: absolute; z-index: -1; background: var(--line-color); }
+.goes-right::before, .goes-left::before { top: calc(50% - 6px); width: calc(var(--gap) + 20px); height: 12px; }
+.goes-right::before { left: calc(100% - 8px); }
+.goes-left::before { right: calc(100% - 8px); }
+.goes-down::before { top: calc(100% - 8px); left: calc(50% - 6px); width: 12px; height: 40px; }
+
+.game-name { word-break: break-all; text-wrap: balance; }
+.game-tile.is-fork, .game-tile.is-next, .game-tile.is-here { border-color: var(--black); font-weight: 800; }
+.game-tile.is-next { background: var(--yellow); }
+.game-tile.is-here { background: var(--red); }
+.game-tag { position: absolute; top: -12px; padding: 0 7px; border-radius: 10px; background: var(--black); color: var(--white); font-size: 12px; line-height: 19px; white-space: nowrap; }
+.game-tile:has(.game-tag) { padding-top: 10px; }
+
+@media (max-width: 480px) {
+  .game-map { --gap: 9px; }
+  .game-tile { font-size: 13px; }
+}
+
+/* 지하철 안내판 (signmap.js) */
+.sign-map { display: block; }
+.sign-track { fill: none; stroke: var(--line-color); stroke-width: 10; stroke-linecap: round; }
+.sign-dot { fill: var(--white); stroke: var(--line-color); stroke-width: 2.5; }
+.sign-dot.is-fork { stroke: var(--black); stroke-width: 3; }
+.sign-next { fill: var(--yellow); stroke: var(--black); stroke-width: 2; }
+.sign-here { fill: var(--red); stroke: var(--black); stroke-width: 3; }
 
 /* ---------- 추천 결과 ---------- */
 

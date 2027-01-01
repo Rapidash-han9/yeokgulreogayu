@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  LINES, MAX_ROLL, directionsFrom, forkName, isTerminal, lookAhead, nextStations, stationGroups,
+  LINES, MAX_ROLL, directionsFrom, forkName, isTerminal, lookAhead, nextStations, stationGroups, stepsAhead,
 } from "../frontend/lines.js";
 
 const allStations = (line) => stationGroups(line).flatMap((group) => group.stations);
@@ -103,4 +103,30 @@ test("모든 역, 방향, 숫자, 갈림길에서 끝까지 이동한다", () =>
     }
   }
   assert.ok(cases > 900);
+});
+
+test("전체 노선도에 표시할, 갈 수 있는 역", () => {
+  // 갈림길 역에서는 두 길을 모두 보여 주고, 종점에 갔다가 돌아오는 것도 센다.
+  const atFork = stepsAhead(2, "성수", { previous: "건대입구" });
+  assert.deepEqual([atFork.get("뚝섬"), atFork.get("용답"), atFork.get("신답"), atFork.get("신설동")], [[1], [1], [2, 6], [4]]);
+  assert.equal(atFork.has("건대입구"), false);
+  // 방향을 골랐으면 그쪽만, 남은 칸이 적으면 그만큼만 보여 준다.
+  assert.deepEqual([...stepsAhead(2, "강남", { first: "역삼" }).keys()], ["역삼", "선릉", "삼성", "종합운동장", "잠실새내", "잠실"]);
+  assert.deepEqual([...stepsAhead(2, "성수", { previous: "뚝섬", limit: 1 }).keys()], ["건대입구", "용답"]);
+});
+
+test("갈 수 있는 역은 실제로 굴렸을 때 도착하는 역과 같다", () => {
+  for (const line of Object.keys(LINES)) {
+    for (const start of allStations(line)) {
+      for (const first of directionsFrom(line, start)) {
+        const steps = stepsAhead(line, start, { first });
+        const walk = (path) => {
+          const count = path.length - 1;
+          assert.ok(steps.get(path.at(-1)).includes(count), `${line}호선 ${path.join(" ")}`);
+          if (count < MAX_ROLL) for (const next of nextStations(line, path.at(-1), path.at(-2))) walk([...path, next]);
+        };
+        walk([start, first]);
+      }
+    }
+  }
 });

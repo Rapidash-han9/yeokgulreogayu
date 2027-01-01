@@ -207,6 +207,21 @@ export function lookAhead(line, path) {
   return result;
 }
 
+// 이 역에서 limit칸 안에 갈 수 있는 역 → 몇 칸 뒤인지 목록. 갈림길을 만나면 모든 길을 따라간다.
+// first는 이미 고른 첫 방향, previous는 여기 오기 바로 전 역이다. 없으면 undefined나 null이다.
+export function stepsAhead(line, station, { first, previous, limit = MAX_ROLL }) {
+  const steps = new Map();
+  const walk = (here, before, options, count) => {
+    if (count > limit) return;
+    for (const next of options) {
+      steps.set(next, [...new Set([...(steps.get(next) ?? []), count])].sort());
+      walk(next, here, nextStations(line, next, here), count + 1);
+    }
+  };
+  walk(station, previous, first ? [first] : nextStations(line, station, previous), 1);
+  return steps;
+}
+
 export function isTerminal(line, station) {
   const options = directionsFrom(line, station);
   return options.length === 1 && NEXT[line][options[0]].has(station);

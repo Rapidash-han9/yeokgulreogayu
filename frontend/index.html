@@ -74,10 +74,19 @@
       <h2 id="route-title"></h2>
       <div class="route-body">
         <ol class="stops" id="stops"></ol>
-        <figure class="line-map" id="line-map" hidden>
-          <figcaption id="line-map-title"></figcaption>
-          <svg id="line-map-picture" role="img" aria-labelledby="line-map-title"></svg>
-        </figure>
+        <div class="line-side">
+          <button type="button" class="open-full-map" id="open-full-map" aria-haspopup="dialog">
+            <svg width="24" height="24" viewBox="0 0 56 56" aria-hidden="true">
+              <rect x="3" y="3" width="50" height="50" rx="11" fill="#fff" stroke="#111" stroke-width="5" />
+              <g fill="#ff3d3d"><circle cx="17" cy="17" r="5.5" /><circle cx="39" cy="17" r="5.5" /><circle cx="28" cy="28" r="5.5" /><circle cx="17" cy="39" r="5.5" /><circle cx="39" cy="39" r="5.5" /></g>
+            </svg>
+            전체 노선도 보기
+          </button>
+          <figure class="line-map" id="line-map" hidden>
+            <figcaption id="line-map-title"></figcaption>
+            <svg id="line-map-picture" role="img" aria-labelledby="line-map-title"></svg>
+          </figure>
+        </div>
       </div>
     </section>
   </main>
@@ -163,6 +172,15 @@
   </main>
 
   <footer class="footer">장소 정보와 사진: 한국관광공사, 소상공인시장진흥공단. 역 위치: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> 기여자. 추천 이유는 AI가 써서 사실과 다를 수 있어. <a class="privacy-link" href="/privacy.html" target="_blank">개인정보 안내</a></footer>
+  <dialog class="full-map" id="full-map" aria-labelledby="full-map-title">
+    <div class="full-map-top">
+      <h2 id="full-map-title"></h2>
+      <button type="button" id="close-full-map">닫기</button>
+    </div>
+    <p class="full-map-guide" id="full-map-guide"></p>
+    <div class="full-map-body" id="full-map-body"></div>
+  </dialog>
+
   <!-- 주사위가 굴러가는 장면. 여섯 면은 script.js가 만든다. -->
   <div class="roll-scene" id="roll-scene" hidden>
     <div class="cube-path" id="cube-path">

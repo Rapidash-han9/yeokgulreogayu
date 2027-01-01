@@ -1,7 +1,8 @@
 import {
-  LINES, MAX_ROLL, directionsFrom, forkName, isTerminal, lookAhead, nextStations, stationGroups,
+  LINES, MAX_ROLL, directionsFrom, forkName, isTerminal, lookAhead, nextStations, stationGroups, stepsAhead,
 } from "./lines.js";
 import { createLineMap } from "./linemap.js";
+import { drawFullMap } from "./fullmap.js";
 import { FullError, deleteSaved, leave, login, logout, prepareLogin, readSaved, savePlace, saveResult } from "./login.js";
 
 // ---------- 고를 수 있는 것과 지금 상태 ----------
@@ -164,6 +165,14 @@ function setUp() {
   makeChoices("tones", TONES.map((name) => [name, name]), "tone");
   $("roll").addEventListener("click", roll);
   $("see").addEventListener("click", openResult);
+  $("open-full-map").addEventListener("click", openFullMap);
+  $("close-full-map").addEventListener("click", () => $("full-map").close());
+  $("full-map").addEventListener("click", (event) => {
+    if (event.target === $("full-map")) $("full-map").close(); // 노선도 바깥의 어두운 곳을 눌렀다.
+  });
+  window.addEventListener("resize", () => {
+    if ($("full-map").open) showFullMap();
+  });
   $("retry").addEventListener("click", showPlaces);
   $("copy").addEventListener("click", copyResult);
   $("save").addEventListener("click", saveThisResult);
@@ -285,6 +294,7 @@ function render() {
   for (const button of $("lines").children) button.disabled = locked || state.turn > 1;
   for (const button of $("directions").children) button.disabled = locked;
   $("roll").disabled = locked;
+  $("open-full-map").disabled = state.phase === "rolling"; // 이동하는 동안에는 지금 역이 계속 바뀐다.
 
   const fork = arrived ? null : forkAhead();
   const items = state.path.map(makeStop);
@@ -296,6 +306,33 @@ function render() {
 
   $("before-roll").hidden = arrived;
   $("after-roll").hidden = !arrived;
+}
+
+// 모든 역 이름이 나오는 큰 노선도. 굴리기 전에는 주사위로 갈 수 있는 역을, 갈림길에서는 남은 칸으로 갈 수 있는 역을 표시한다.
+function showFullMap() {
+  const { line, phase, direction, cameFrom, path, position, rolled } = state;
+  const station = path[position];
+  const left = phase === "choosing" ? rolled - position : undefined;
+  let steps = new Map();
+  if (phase === "ready") steps = stepsAhead(line, station, { first: direction, previous: cameFrom });
+  if (left) steps = stepsAhead(line, station, { previous: path[position - 1] ?? cameFrom, limit: left });
+
+  $("full-map-title").replaceChildren(
+    makeElement("span", "line-badge", line),
+    `호선 전체 노선도 · ${phase === "arrived" ? "도착" : "지금"} ${withStation(station)}`,
+  );
+  $("full-map-title").firstChild.style.color = LINES[line].mapTextColor ?? LINES[line].textColor;
+  const guides = {
+    ready: "노란 칸은 지금 굴리면 갈 수 있는 역이야. 몇 칸 뒤인지 적어 뒀어.",
+    choosing: `${left}칸 남았어. 어느 길로 가면 어디에 도착하는지 확인해 봐.`,
+  };
+  $("full-map-guide").textContent = guides[phase] ?? "빨간 칸이 도착한 역이야.";
+  drawFullMap($("full-map-body"), { line, station, steps, left });
+}
+
+function openFullMap() {
+  $("full-map").showModal();
+  showFullMap();
 }
 
 // ---------- 주사위 ----------
@@ -464,6 +501,7 @@ const reasonsKey = () => JSON.stringify([placesKey(), state.tone]);
 
 // 보여 줄 화면은 "board"(노선도), "result"(추천 결과), "saved"(저장한 결과) 중 하나다.
 function showView(view) {
+  $("full-map").close();
   for (const id of ["board", "result", "saved"]) $(id).hidden = id !== view;
   window.scrollTo(0, 0);
 }
